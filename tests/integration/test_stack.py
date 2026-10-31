@@ -37,20 +37,24 @@ def test_api_is_ready_through_nginx(http: httpx2.Client) -> None:
     }
 
 
-def test_all_components_are_up(http: httpx2.Client) -> None:
-    body = http.get("/api/v1/system/status").json()
-    assert body["status"] == "ok", body
-    assert body["worker"] == "up"
+def test_system_status_requires_login_through_nginx(http: httpx2.Client) -> None:
+    assert http.get("/api/v1/system/status").status_code == 401
+
+
+def test_content_security_policy_on_panel(http: httpx2.Client) -> None:
+    policy = http.get("/login").headers["content-security-policy"]
+    assert "frame-ancestors 'none'" in policy
+    assert "connect-src 'self'" in policy
 
 
 def test_web_panel_is_served_through_nginx(http: httpx2.Client) -> None:
-    response = http.get("/")
+    response = http.get("/login")
     assert response.status_code == 200
     assert "ClipForge" in response.text
 
 
 def test_security_headers_are_applied(http: httpx2.Client) -> None:
-    for path in ("/", "/api/health/live"):
+    for path in ("/login", "/api/health/live"):
         headers = http.get(path).headers
         assert headers["x-content-type-options"] == "nosniff"
         assert headers["x-frame-options"] == "DENY"
@@ -106,6 +110,18 @@ def test_migrations_upgrade_and_downgrade_on_a_clean_database() -> None:
         with admin.connect() as connection:
             connection.execute(text(f'DROP DATABASE "{name}" WITH (FORCE)'))
         admin.dispose()
+
+
+def test_login_rate_limit_returns_429(http: httpx2.Client) -> None:
+    """Um e-mail por tentativa: assim o 429 só pode vir do limite por IP, não do por conta."""
+    statuses = {
+        http.post(
+            "/api/v1/auth/login",
+            json={"email": f"{uuid.uuid4().hex}@example.com", "password": "incorreta-123456"},
+        ).status_code
+        for _ in range(15)
+    }
+    assert statuses == {401, 429}
 
 
 def test_rate_limit_returns_429(http: httpx2.Client) -> None:

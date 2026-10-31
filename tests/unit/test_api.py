@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from clipforge_api import checks
 from clipforge_api.checks import ComponentStatus
+from clipforge_api.dependencies import authenticated
 from clipforge_api.main import create_app
 
 UP = ComponentStatus.UP
@@ -13,7 +14,10 @@ DOWN = ComponentStatus.DOWN
 
 @pytest.fixture
 def client() -> Iterator[TestClient]:
-    with TestClient(create_app()) as test_client:
+    app = create_app()
+    # A autenticação tem testes próprios, contra o banco, em tests/integration/test_auth.py.
+    app.dependency_overrides[authenticated] = lambda: None
+    with TestClient(app) as test_client:
         yield test_client
 
 
