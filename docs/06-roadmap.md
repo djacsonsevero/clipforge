@@ -5,8 +5,8 @@ Cada fase termina com testes passando, integração validada, documentação atu
 | Fase | Entrega | Critério de saída | Status |
 |------|---------|-------------------|--------|
 | **1. Infraestrutura** | Docker, PostgreSQL, Redis, FastAPI, Celery, Next.js, Nginx, Alembic, logs, testes | Pilha sobe com um comando; uma tarefa vai da API ao worker e volta; painel exibe o status real | **Concluída** |
-| **2. Fontes** | Autenticação, papéis, CSRF, auditoria; CRUD de fontes; `source_permissions`; portão de permissão; painel "Fontes" | Teste comprova que fonte não autorizada nunca avança; alterações ficam auditadas | Próxima |
-| **3. Discovery** | `source_videos`, `processing_jobs`, Celery Beat, adaptador de YouTube (metadados), deduplicação, pré-score, atualização de 30 dias, estado `AWAITING_ASSET` | Fonte real gera vídeos sem duplicar; cota monitorada | |
+| **2. Fontes** | Autenticação, papéis, CSRF, auditoria; CRUD de fontes; `source_permissions`; portão de permissão; painel "Fontes" | Teste comprova que fonte não autorizada nunca avança; alterações ficam auditadas | **Concluída** |
+| **3. Discovery** | `source_videos`, `processing_jobs`, Celery Beat, adaptador de YouTube (metadados), deduplicação, pré-score, atualização de 30 dias, estado `AWAITING_ASSET` | Fonte real gera vídeos sem duplicar; cota monitorada | Próxima |
 | **4. Transcrição** | `packages/storage`, envio manual e `direct_url`, `extract_audio`, faster-whisper, segmentos com palavras, painel de armazenamento | Vídeo enviado vira transcrição com timestamps por palavra | |
 | **5. IA de seleção** | `packages/ai`, `packages/content`, candidatos validados, score híbrido, filtros de conteúdo, classificação de alegações, controle de custos | Conjunto de vídeos de referência gera candidatos revisados; citação alterada é sempre descartada; limite de custo pausa o trabalho | |
 | **6. Editor** | `packages/video`, reenquadramento, presets, branding, normalização | Corte renderizado em 1080×1920 com áudio em -14 LUFS | |

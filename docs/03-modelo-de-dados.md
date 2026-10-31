@@ -1,8 +1,8 @@
 # 3. Modelo de dados
 
-Proposta completa. As tabelas são criadas por migrações do Alembic na fase em que passam a ser usadas; a Fase 1 cria apenas `settings`.
+Proposta completa. As tabelas são criadas por migrações do Alembic na fase em que passam a ser usadas. Já existem: `settings`, `users`, `user_sessions`, `audit_events`, `sources` e `source_permissions`.
 
-**Convenções:** chave primária UUID (`id`), `created_at` e `updated_at` em `timestamptz` UTC, enums como `text` com `CHECK` (mais fáceis de migrar que enums nativos), JSONB só para dados de formato variável, valores monetários em `numeric(12,6)` USD.
+**Convenções:** chave primária UUID (`id`), exceto em tabelas somente de inserção, que usam `bigint` para preservar a ordem de gravação; `created_at` e `updated_at` em `timestamptz` UTC, enums como `text` com `CHECK` (mais fáceis de migrar que enums nativos), JSONB só para dados de formato variável, valores monetários em `numeric(12,6)` USD.
 
 ## 3.1 Relações
 
@@ -34,6 +34,7 @@ erDiagram
 | Tabela | Campos principais |
 |--------|-------------------|
 | `users` | `email` (único), `password_hash`, `role` (`admin`/`reviewer`), `is_active`, `last_login_at` |
+| `user_sessions` *(adicionada)* | `user_id`, `token_hash` (único), `expires_at` |
 | `settings` | `key` (PK), `value` (JSONB), `description`, `updated_by` |
 | `content_policies` | `category`, `action` (`allow`/`flag`/`block`), `threshold`, `is_hard_block`, `is_active` |
 | `audit_events` *(adicionada)* | `actor_id`, `action`, `entity_type`, `entity_id`, `before`, `after`, `ip` — somente inserção |
@@ -42,10 +43,10 @@ erDiagram
 
 | Tabela | Campos principais |
 |--------|-------------------|
-| `sources` | `name`, `url`, `platform`, `channel_name`, `channel_external_id`, `category`, `language`, `poll_interval_minutes`, `permission_status`, `license_type`, `notes`, `last_polled_at` |
-| `source_permissions` | `source_id`, `status` (`PENDING`/`AUTHORIZED`/`REJECTED`/`EXPIRED`/`UNKNOWN`), `license_type`, `permission_reference`, `evidence_path`, `granted_by`, `valid_from`, `valid_until`, `allows_commercial_use`, `allows_derivatives`, `requires_attribution`, `recorded_by` — **somente inserção**: revogar é inserir uma nova linha, preservando o histórico |
+| `sources` | `name`, `url`, `platform`, `channel_name`, `category`, `language`, `poll_interval_minutes`, `notes`, `last_polled_at`, `archived_at`, `created_by`. URL única entre as fontes ativas |
+| `source_permissions` | `source_id`, `status` (`PENDING`/`AUTHORIZED`/`REJECTED`/`EXPIRED`/`UNKNOWN`), `license_type`, `permission_reference`, `granted_by`, `valid_from`, `valid_until`, `allows_commercial_use`, `allows_derivatives`, `requires_attribution`, `share_alike_accepted`, `notes`, `recorded_by`; na Fase 4, `evidence_key` para anexar o comprovante — **somente inserção**: revogar é inserir uma nova linha, preservando o histórico |
 
-`sources.permission_status` é um valor derivado da permissão vigente, guardado para filtrar rápido.
+O status de uma fonte não é guardado: vem sempre da permissão mais recente, e autorização vencida conta como `EXPIRED` ([ADR-0006](adr/0006-sessoes-e-status-de-permissao.md)).
 
 ### Vídeos e arquivos
 
@@ -97,18 +98,18 @@ erDiagram
 - `UNIQUE (source_id, source_video_id)`, `UNIQUE (clip_id)` em `publishing_queue`, `UNIQUE (youtube_video_id)`.
 - `upload_key` único em `youtube_publications`: repetir o job não reenvia o vídeo.
 - `ON DELETE RESTRICT` de `source_permissions` e `source_videos`: não se apaga o rastro de origem de algo publicado.
+- Gatilho recusa `UPDATE` e `DELETE` em `source_permissions` e `audit_events`.
+- `CHECK` recusa `AUTHORIZED` sem referência ou com licença que não concede nada, mesmo que algum código contorne o serviço.
 
 ## 3.4 Portão de permissão
 
-Uma única função de domínio decide, chamada antes de `download_asset`, `render_clip` e `publish_video`:
+Implementado em [permissions.py](../packages/core/src/clipforge_core/domain/permissions.py). Toda etapa que usa o material de uma fonte chama `check_source_usage`, de [services/sources.py](../packages/core/src/clipforge_core/services/sources.py). Só permite se todas as condições valerem:
 
-```python
-def evaluate_permission(video, permission, channel, now) -> PermissionDecision:
-    """Permite somente se todas as condições valerem; caso contrário devolve o motivo."""
-    # status == AUTHORIZED
-    # valid_until nulo ou maior que now
-    # allows_derivatives é verdadeiro
-    # allows_commercial_use é verdadeiro se channel.is_monetized
-```
+1. a fonte não está arquivada;
+2. existe permissão registrada, com status `AUTHORIZED`;
+3. a validade já começou e não terminou;
+4. a licença concede reutilização e permite obras derivadas;
+5. a licença permite uso comercial, se o canal for monetizado;
+6. a obrigação de compartilhar pela mesma licença foi aceita, quando houver.
 
-Vale a regra mais restritiva entre fonte e vídeo. O padrão é negar: ausência de registro equivale a não autorizado.
+Vale sempre o mais restritivo entre a licença e o registro, e a ausência de registro equivale a não autorizado. Até a Fase 11 não há cadastro de canais, então o canal é tratado como monetizado: fontes CC BY-NC ficam bloqueadas.

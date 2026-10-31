@@ -17,15 +17,14 @@ Segredos ficam apenas no `.env` (fora do git). O [.env.example](../.env.example)
 | `POSTGRES_PASSWORD` | **obrigatória** | Senha do banco; use caracteres seguros para URL (hex). |
 | `REDIS_PASSWORD` | **obrigatória** | Senha do Redis; use caracteres seguros para URL (hex). |
 | `WORKER_CONCURRENCY` | `2` | Processos do worker. |
+| `SESSION_TTL_HOURS` | `12` | Duração da sessão. |
+| `ADMIN_EMAIL`, `ADMIN_INITIAL_PASSWORD` | vazias | Criam o primeiro administrador, se o banco não tiver usuários. Troque a senha ao entrar e remova-a do `.env`. Só a API recebe estas variáveis. |
 | `DATABASE_URL`, `REDIS_URL`, `MEDIA_ROOT` | montadas no Compose | Lidas pelo código; só defina manualmente fora do Compose. |
 
 ## Planejadas
 
 | Fase | Variável | Padrão | Descrição |
 |------|----------|--------|-----------|
-| 2 | `SECRET_KEY` | obrigatória | Assinatura de sessão e CSRF. |
-| 2 | `ADMIN_EMAIL`, `ADMIN_INITIAL_PASSWORD` | — | Criação do primeiro administrador. |
-| 2 | `SESSION_TTL_HOURS` | `12` | Duração da sessão. |
 | 3 | `YOUTUBE_API_KEY` | — | Somente metadados na descoberta. |
 | 3 | `DISCOVERY_DEFAULT_INTERVAL_MINUTES` | `360` | Frequência padrão de consulta. |
 | 3 | `YOUTUBE_METADATA_MAX_AGE_DAYS` | `30` | Idade máxima dos dados da API (restrição E2). |

@@ -2,12 +2,12 @@
 
 Plataforma que automatiza a produção de vídeos curtos para o YouTube a partir de conteúdo **cuja utilização está autorizada**, com origem rastreada, controle de qualidade e revisão humana por padrão. Meta operacional: cerca de 10 vídeos por semana.
 
-**Estado atual:** Fase 1 de 13 concluída. A infraestrutura está de pé; as funcionalidades de produto começam na Fase 2. Veja o [roadmap](docs/06-roadmap.md).
+**Estado atual:** Fases 1 e 2 de 13 concluídas. Já há login, papéis, auditoria, cadastro de fontes e o portão de permissão; ainda não há processamento de vídeo. Veja o [roadmap](docs/06-roadmap.md).
 
 ## Início rápido
 
 ```bash
-cp .env.example .env   # depois substitua as senhas marcadas no arquivo
+cp .env.example .env   # depois preencha as senhas e o administrador inicial
 docker compose up -d --build --wait
 ```
 

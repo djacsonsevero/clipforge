@@ -94,8 +94,8 @@ Com Redis como broker e `acks_late`, uma tarefa mais longa que o `visibility_tim
 - **Na borda:** apenas o Nginx publica porta, e só em `127.0.0.1` por padrão. PostgreSQL e Redis ficam em rede interna, sem porta publicada. Redis exige senha.
 - **Segredos:** somente em variáveis de ambiente, nunca em código ou no git. Tipados como `SecretStr` para não aparecerem em logs. Tokens OAuth do YouTube ficam cifrados no banco (Fernet com chave fora do banco, Fase 11).
 - **Contêineres:** processos sem root.
-- **Aplicação (Fase 2):** sessão em cookie `HttpOnly`/`SameSite`, CSRF, senhas com Argon2id, rate limit específico no login, tabela de auditoria para decisões de permissão e publicação.
-- **Endpoints públicos da Fase 1:** só informam `up`/`down`; detalhes de erro vão para o log, nunca para a resposta.
+- **Aplicação:** sessão revogável em cookie `HttpOnly`/`SameSite`, CSRF, senhas com Argon2id, limite de login por IP e por conta, Content-Security-Policy no painel, auditoria somente de inserção ([ADR-0006](adr/0006-sessoes-e-status-de-permissao.md)).
+- **Endpoints públicos:** só `/api/health/*` e o login. Detalhes de erro vão para o log, nunca para a resposta. Um teste percorre todas as rotas e exige autenticação e CSRF, então uma rota nova já nasce coberta.
 
 ## 2.7 Decisões registradas
 
@@ -104,3 +104,4 @@ Com Redis como broker e `acks_late`, uma tarefa mais longa que o `visibility_tim
 - [ADR-0003](adr/0003-sqlalchemy-sincrono.md) — SQLAlchemy síncrono em toda a base
 - [ADR-0004](adr/0004-aquisicao-de-arquivos.md) — Aquisição de arquivos apenas por canais autorizados
 - [ADR-0005](adr/0005-duas-maquinas-de-estado.md) — Duas máquinas de estado
+- [ADR-0006](adr/0006-sessoes-e-status-de-permissao.md) — Sessões no servidor e status de permissão sempre calculado

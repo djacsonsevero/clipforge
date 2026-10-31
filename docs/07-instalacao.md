@@ -12,20 +12,20 @@ Na raiz do projeto:
 cp .env.example .env
 ```
 
-Substitua `POSTGRES_PASSWORD` e `REDIS_PASSWORD` no `.env` por valores gerados com `openssl rand -hex 32` e suba a pilha:
+Substitua `POSTGRES_PASSWORD` e `REDIS_PASSWORD` no `.env` por valores gerados com `openssl rand -hex 32`, defina `ADMIN_EMAIL` e `ADMIN_INITIAL_PASSWORD` (mínimo de 12 caracteres) e suba a pilha:
 
 ```bash
 docker compose up -d --build --wait
 ```
 
-As migrações rodam sozinhas antes da API e do worker. Abra <http://127.0.0.1:8080>: todos os componentes devem aparecer como "Operacional".
+As migrações rodam sozinhas antes da API e do worker. Abra <http://127.0.0.1:8080> e entre com o administrador: todos os componentes devem aparecer como "Operacional". Em seguida, troque a senha em **Conta** e apague `ADMIN_INITIAL_PASSWORD` do `.env`.
 
 | Endereço | Conteúdo |
 |----------|----------|
 | <http://127.0.0.1:8080> | Painel |
 | <http://127.0.0.1:8080/api/docs> | Documentação da API (desligada com `APP_ENV=production`) |
 | <http://127.0.0.1:8080/api/health/ready> | Prontidão: `200` ou `503` |
-| <http://127.0.0.1:8080/api/v1/system/status> | Estado de cada componente |
+| <http://127.0.0.1:8080/api/v1/system/status> | Estado de cada componente (exige login) |
 
 ## Antivírus ou proxy que inspeciona HTTPS
 
@@ -65,6 +65,7 @@ Os testes de integração usam a pilha real, mas não alteram seus dados: as mig
 | Ver o estado | `docker compose ps` |
 | Acompanhar os logs | `docker compose logs -f api worker` |
 | Aplicar uma mudança de código | `docker compose up -d --build --wait` |
+| Aplicar uma mudança no Nginx | `docker compose up -d --force-recreate --wait nginx` |
 | Parar, mantendo os dados | `docker compose down` |
 | Criar uma migração | ver abaixo |
 
@@ -83,5 +84,7 @@ docker compose run --rm --no-deps --user root -v "$(pwd)/packages/core/src/clipf
 | `defina POSTGRES_PASSWORD no .env` | `.env` ausente ou incompleto | Criar conforme a seção "Primeira execução". |
 | `port is already allocated` | Porta 8080 em uso | Trocar `HTTP_PORT` no `.env`. |
 | `password authentication failed` após trocar a senha | O volume mantém a senha original | Voltar a senha anterior, ou apagar o volume se não houver dados a preservar. |
+| Administrador não foi criado | Já existia usuário no banco, ou a senha tem menos de 12 caracteres | `docker compose logs api` e procure `initial_admin`. |
+| "Muitas tentativas" no login | Limite por IP ou por conta | Aguarde até 15 minutos. |
 | "Worker: Fora do ar" no painel | Worker parado ou reiniciando | `docker compose logs worker`. |
 | "Migrações: Fora do ar" no painel | Banco desatualizado em relação ao código | `docker compose up -d --build --wait`. |
