@@ -1,0 +1,173 @@
+name: clipforge
+
+x-python-env: &python-env
+  APP_ENV: ${APP_ENV:-development}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  LOG_FORMAT: ${LOG_FORMAT:-json}
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-clipforge}:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}@postgres:5432/${POSTGRES_DB:-clipforge}
+  REDIS_URL: redis://:${REDIS_PASSWORD:?defina REDIS_PASSWORD no .env}@redis:6379/0
+  MEDIA_ROOT: /data/media
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-clipforge}
+      POSTGRES_USER: ${POSTGRES_USER:-clipforge}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    # Com AOF as tarefas enfileiradas sobrevivem a um reinício; noeviction impede perder mensagens.
+    command:
+      - sh
+      - -c
+      - exec redis-server --appendonly yes --maxmemory-policy noeviction --requirepass "$$REDIS_PASSWORD"
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?defina REDIS_PASSWORD no .env}
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?defina REDIS_PASSWORD no .env}
+    volumes:
+      - redis_data:/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    build: &api-build
+      context: ..
+      dockerfile: infrastructure/docker/python.Dockerfile
+      target: api
+      additional_contexts: &extra-ca
+        extra_ca: ./docker/extra-ca
+    image: clipforge-api:dev
+    command: ["alembic", "-c", "packages/core/alembic.ini", "upgrade", "head"]
+    environment: *python-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [backend]
+    restart: "no"
+
+  api:
+    build: *api-build
+    image: clipforge-api:dev
+    restart: unless-stopped
+    environment: *python-env
+    volumes:
+      - media_data:/data/media
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    networks: [backend, edge]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/health/live', timeout=2)"
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 15s
+
+  worker:
+    build:
+      context: ..
+      dockerfile: infrastructure/docker/python.Dockerfile
+      target: worker
+      additional_contexts: *extra-ca
+    image: clipforge-worker:dev
+    restart: unless-stopped
+    environment:
+      <<: *python-env
+      CELERY_WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
+    volumes:
+      - media_data:/data/media
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A clipforge_worker.app inspect ping --destination celery@$$HOSTNAME --timeout 5"]
+      interval: 30s
+      timeout: 20s
+      retries: 5
+      start_period: 30s
+
+  web:
+    build:
+      context: ../apps/web
+      additional_contexts: *extra-ca
+    image: clipforge-web:dev
+    restart: unless-stopped
+    networks: [edge]
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 15s
+
+  nginx:
+    image: nginxinc/nginx-unprivileged:1.28-alpine
+    restart: unless-stopped
+    ports:
+      - "${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-8080}:8080"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    networks: [edge]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/nginx-health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  tests:
+    profiles: [test]
+    build:
+      context: ..
+      dockerfile: infrastructure/docker/python.Dockerfile
+      target: test
+      additional_contexts: *extra-ca
+    image: clipforge-tests:dev
+    environment:
+      <<: *python-env
+      STACK_BASE_URL: http://nginx:8080
+    networks: [backend, edge]
+
+volumes:
+  postgres_data:
+  redis_data:
+  media_data:
+
+networks:
+  # Sem acesso externo: banco e Redis só são alcançáveis pelos serviços da aplicação.
+  backend:
+    internal: true
+  edge:
