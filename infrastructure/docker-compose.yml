@@ -65,7 +65,11 @@ services:
     build: *api-build
     image: clipforge-api:dev
     restart: unless-stopped
-    environment: *python-env
+    environment:
+      <<: *python-env
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-12}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD:-}
     volumes:
       - media_data:/data/media
     depends_on:
