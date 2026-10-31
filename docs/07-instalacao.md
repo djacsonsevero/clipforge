@@ -1,0 +1,87 @@
+# 7. Instalação e operação
+
+## Requisitos
+
+Docker Desktop (ou Docker Engine) com Compose v2. Python e Node não são necessários na máquina: tudo roda em contêineres.
+
+## Primeira execução
+
+Na raiz do projeto:
+
+```bash
+cp .env.example .env
+```
+
+Substitua `POSTGRES_PASSWORD` e `REDIS_PASSWORD` no `.env` por valores gerados com `openssl rand -hex 32` e suba a pilha:
+
+```bash
+docker compose up -d --build --wait
+```
+
+As migrações rodam sozinhas antes da API e do worker. Abra <http://127.0.0.1:8080>: todos os componentes devem aparecer como "Operacional".
+
+| Endereço | Conteúdo |
+|----------|----------|
+| <http://127.0.0.1:8080> | Painel |
+| <http://127.0.0.1:8080/api/docs> | Documentação da API (desligada com `APP_ENV=production`) |
+| <http://127.0.0.1:8080/api/health/ready> | Prontidão: `200` ou `503` |
+| <http://127.0.0.1:8080/api/v1/system/status> | Estado de cada componente |
+
+## Antivírus ou proxy que inspeciona HTTPS
+
+Se o build falhar com `invalid peer certificate: UnknownIssuer` ou erro parecido, algo na máquina está interceptando o HTTPS com uma CA que os contêineres não conhecem. É comum com o Avast. **Não desligue a verificação de TLS.** Exporte a CA pública em formato PEM, com extensão `.crt`, para `infrastructure/docker/extra-ca/`. Essa pasta fica fora do git e é opcional.
+
+No PowerShell, para a CA do Avast:
+
+```powershell
+$c = Get-ChildItem Cert:\LocalMachine\Root | Where-Object Subject -Match 'Avast'
+$pem = "-----BEGIN CERTIFICATE-----`n" + [Convert]::ToBase64String($c.RawData, 'InsertLineBreaks').Replace("`r`n", "`n") + "`n-----END CERTIFICATE-----`n"
+[IO.File]::WriteAllText("$PWD\infrastructure\docker\extra-ca\avast-local.crt", $pem)
+```
+
+Depois reconstrua com `docker compose build`. As imagens passam a confiar nessa CA, então não as publique em um registro. Em servidores, deixe a pasta vazia.
+
+## Testes
+
+```bash
+# Todos (a pilha precisa estar no ar)
+docker compose --profile test run --rm --build --no-deps tests pytest
+
+# Somente unidade (não precisa da pilha)
+docker compose --profile test run --rm --build --no-deps tests pytest tests/unit
+
+# Lint, formatação e tipos
+docker compose --profile test run --rm --no-deps tests ruff check .
+docker compose --profile test run --rm --no-deps tests ruff format --check .
+docker compose --profile test run --rm --no-deps tests mypy
+```
+
+Os testes de integração usam a pilha real, mas não alteram seus dados: as migrações são testadas em um banco temporário, removido no final.
+
+## Operação diária
+
+| Tarefa | Comando |
+|--------|---------|
+| Ver o estado | `docker compose ps` |
+| Acompanhar os logs | `docker compose logs -f api worker` |
+| Aplicar uma mudança de código | `docker compose up -d --build --wait` |
+| Parar, mantendo os dados | `docker compose down` |
+| Criar uma migração | ver abaixo |
+
+**Atenção:** `docker compose down -v` apaga banco, fila e mídia.
+
+Para criar uma migração, com a pilha no ar (o arquivo aparece em `versions/`; revise-o antes de usar):
+
+```bash
+docker compose run --rm --no-deps --user root -v "$(pwd)/packages/core/src/clipforge_core/db/migrations/versions:/app/packages/core/src/clipforge_core/db/migrations/versions" migrate alembic -c packages/core/alembic.ini revision --autogenerate -m "descricao"
+```
+
+## Problemas comuns
+
+| Sintoma | Causa provável | O que fazer |
+|---------|----------------|-------------|
+| `defina POSTGRES_PASSWORD no .env` | `.env` ausente ou incompleto | Criar conforme a seção "Primeira execução". |
+| `port is already allocated` | Porta 8080 em uso | Trocar `HTTP_PORT` no `.env`. |
+| `password authentication failed` após trocar a senha | O volume mantém a senha original | Voltar a senha anterior, ou apagar o volume se não houver dados a preservar. |
+| "Worker: Fora do ar" no painel | Worker parado ou reiniciando | `docker compose logs worker`. |
+| "Migrações: Fora do ar" no painel | Banco desatualizado em relação ao código | `docker compose up -d --build --wait`. |

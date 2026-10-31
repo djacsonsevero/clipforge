@@ -1,0 +1,48 @@
+# 5. Variáveis de ambiente
+
+Segredos ficam apenas no `.env` (fora do git). O [.env.example](../.env.example) contém somente as variáveis já em uso; as demais entram nele na fase indicada.
+
+## Em uso (Fase 1)
+
+| Variável | Padrão | Descrição |
+|----------|--------|-----------|
+| `COMPOSE_FILE` | `infrastructure/docker-compose.yml` | Permite rodar `docker compose` da raiz do projeto. |
+| `APP_ENV` | `development` | `development`, `test` ou `production`. Em `production` a documentação da API fica desligada. |
+| `LOG_LEVEL` | `INFO` | Nível dos logs. |
+| `LOG_FORMAT` | `json` | `json` ou `console`. |
+| `HTTP_BIND` | `127.0.0.1` | Interface onde o Nginx escuta. |
+| `HTTP_PORT` | `8080` | Porta pública. A 80/443 está ocupada pelo Apache do XAMPP nesta máquina. |
+| `POSTGRES_DB` | `clipforge` | Nome do banco. |
+| `POSTGRES_USER` | `clipforge` | Usuário do banco. |
+| `POSTGRES_PASSWORD` | **obrigatória** | Senha do banco; use caracteres seguros para URL (hex). |
+| `REDIS_PASSWORD` | **obrigatória** | Senha do Redis; use caracteres seguros para URL (hex). |
+| `WORKER_CONCURRENCY` | `2` | Processos do worker. |
+| `DATABASE_URL`, `REDIS_URL`, `MEDIA_ROOT` | montadas no Compose | Lidas pelo código; só defina manualmente fora do Compose. |
+
+## Planejadas
+
+| Fase | Variável | Padrão | Descrição |
+|------|----------|--------|-----------|
+| 2 | `SECRET_KEY` | obrigatória | Assinatura de sessão e CSRF. |
+| 2 | `ADMIN_EMAIL`, `ADMIN_INITIAL_PASSWORD` | — | Criação do primeiro administrador. |
+| 2 | `SESSION_TTL_HOURS` | `12` | Duração da sessão. |
+| 3 | `YOUTUBE_API_KEY` | — | Somente metadados na descoberta. |
+| 3 | `DISCOVERY_DEFAULT_INTERVAL_MINUTES` | `360` | Frequência padrão de consulta. |
+| 3 | `YOUTUBE_METADATA_MAX_AGE_DAYS` | `30` | Idade máxima dos dados da API (restrição E2). |
+| 4 | `STORAGE_BACKEND` | `local` | `local` ou `s3`. |
+| 4 | `S3_BUCKET`, `S3_ENDPOINT_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | — | Para o backend S3. |
+| 4 | `STORAGE_MIN_FREE_GB` | `20` | Abaixo disso, downloads são recusados. |
+| 4 | `MEDIA_RETENTION_DAYS` | `30` | Tempo de retenção dos originais após o uso. |
+| 4 | `TRANSCRIPTION_ENGINE` | `faster_whisper` | Motor de transcrição. |
+| 4 | `WHISPER_MODEL`, `WHISPER_DEVICE`, `WHISPER_COMPUTE_TYPE` | `medium`, `cpu`, `int8` | Parâmetros do modelo. |
+| 5 | `LLM_PROVIDER` | `anthropic` | `anthropic`, `openai` ou `local`. |
+| 5 | `LLM_MODEL`, `LLM_MODEL_CHEAP` | — | Modelo principal e modelo para triagem. |
+| 5 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `LOCAL_LLM_BASE_URL` | — | Credenciais do fornecedor. |
+| 5 | `CLIP_MIN_SECONDS`, `CLIP_MAX_SECONDS` | `30`, `90` | Duração dos cortes. |
+| 5 | `CLIP_MIN_SCORE` | `60` | Score mínimo. |
+| 5 | `COST_LIMIT_DAILY_USD`, `COST_LIMIT_MONTHLY_USD` | `5`, `50` | Pausa o processamento pago ao atingir. |
+| 11 | `AUTO_MODE` | `false` | Produção automática até a revisão. |
+| 11 | `AUTO_PUBLISH` | `false` | Teto da publicação automática. |
+| 11 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REDIRECT_URI` | — | OAuth do YouTube. |
+| 11 | `TOKEN_ENCRYPTION_KEY` | obrigatória | Chave Fernet dos tokens OAuth. |
+| 11 | `PUBLISH_TIMEZONE` | `America/Sao_Paulo` | Fuso do calendário. |
