@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { api } from "@/lib/api";
 
 const POLL_INTERVAL_MS = 10_000;
 
@@ -44,9 +45,7 @@ export function SystemStatusPanel() {
 
     async function refresh() {
       try {
-        const response = await fetch("/api/v1/system/status", { cache: "no-store" });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const data = (await response.json()) as SystemStatus;
+        const data = await api<SystemStatus>("/system/status");
         if (active) setState({ kind: "loaded", data });
       } catch {
         if (active) setState({ kind: "unreachable" });
@@ -62,18 +61,10 @@ export function SystemStatusPanel() {
   }, []);
 
   return (
-    <section
-      aria-labelledby="system-status-title"
-      className="mt-10 rounded-lg border border-border bg-surface"
-    >
-      <header className="flex items-baseline justify-between gap-4 border-b border-border px-5 py-4">
-        <h2 id="system-status-title" className="font-medium">
-          Status do sistema
-        </h2>
-        <p role="status" className="text-sm text-muted">
-          {summaryOf(state)}
-        </p>
-      </header>
+    <section aria-label="Componentes" className="rounded-lg border border-border bg-surface">
+      <p role="status" className="border-b border-border px-5 py-4 text-sm text-muted">
+        {summaryOf(state)}
+      </p>
 
       <ul className="divide-y divide-border">
         {COMPONENTS.map(({ key, label }) => (
