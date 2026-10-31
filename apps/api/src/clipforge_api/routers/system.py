@@ -5,6 +5,7 @@ from pydantic import BaseModel
 
 from clipforge_api import checks
 from clipforge_api.checks import ComponentStatus
+from clipforge_api.dependencies import Authenticated
 from clipforge_core import __version__
 
 router = APIRouter()
@@ -26,7 +27,7 @@ class SystemStatus(BaseModel):
 
 
 @router.get("/status")
-def system_status() -> SystemStatus:
+def system_status(_: Authenticated) -> SystemStatus:
     """Estado de cada componente, para o painel. Só informa up ou down."""
     database = checks.check_database()
     migrations = (

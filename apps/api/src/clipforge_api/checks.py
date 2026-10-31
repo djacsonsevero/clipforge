@@ -22,7 +22,7 @@ class ComponentStatus(StrEnum):
 
 
 @lru_cache
-def _redis_client() -> redis.Redis:
+def redis_client() -> redis.Redis:
     return redis.Redis.from_url(
         get_settings().redis_url.get_secret_value(),
         socket_connect_timeout=2,
@@ -42,7 +42,7 @@ def _schema_is_current() -> bool:
 
 
 def _ping_redis() -> bool:
-    return bool(_redis_client().ping())
+    return bool(redis_client().ping())
 
 
 def _ping_worker() -> bool:

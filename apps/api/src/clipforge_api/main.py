@@ -1,10 +1,34 @@
-from fastapi import FastAPI
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
+from fastapi import FastAPI, Request, status
+from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
+
+from clipforge_api.auth.service import ensure_initial_admin
 from clipforge_api.middleware import RequestContextMiddleware
-from clipforge_api.routers import health, system
+from clipforge_api.routers import audit, auth, health, sources, system, users
 from clipforge_core import __version__
 from clipforge_core.config import get_settings
 from clipforge_core.logging import configure_logging
+from clipforge_core.services.errors import (
+    ConflictError,
+    InvalidInputError,
+    NotFoundError,
+    ServiceError,
+)
+
+ERROR_STATUS: dict[type[ServiceError], int] = {
+    NotFoundError: status.HTTP_404_NOT_FOUND,
+    ConflictError: status.HTTP_409_CONFLICT,
+    InvalidInputError: status.HTTP_422_UNPROCESSABLE_CONTENT,
+}
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    await run_in_threadpool(ensure_initial_admin)
+    yield
 
 
 def create_app() -> FastAPI:
@@ -17,9 +41,19 @@ def create_app() -> FastAPI:
         docs_url="/api/docs" if docs_enabled else None,
         redoc_url=None,
         openapi_url="/api/openapi.json" if docs_enabled else None,
+        lifespan=lifespan,
     )
     app.add_middleware(RequestContextMiddleware)
+
+    @app.exception_handler(ServiceError)
+    async def handle_service_error(_: Request, exc: ServiceError) -> JSONResponse:
+        return JSONResponse({"detail": exc.message}, status_code=ERROR_STATUS[type(exc)])
+
     app.include_router(health.router, prefix="/api/health", tags=["health"])
+    app.include_router(auth.router, prefix="/api/v1/auth", tags=["auth"])
+    app.include_router(users.router, prefix="/api/v1/users", tags=["users"])
+    app.include_router(sources.router, prefix="/api/v1/sources", tags=["sources"])
+    app.include_router(audit.router, prefix="/api/v1/audit", tags=["audit"])
     app.include_router(system.router, prefix="/api/v1/system", tags=["system"])
     return app
 
