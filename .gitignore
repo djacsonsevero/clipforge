@@ -1,0 +1,28 @@
+# Segredos
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+
+# Mídia local
+/data/
+
+# Editores e sistema
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# CAs locais (ex.: antivírus com inspeção de HTTPS); específicas de cada máquina
+infrastructure/docker/extra-ca/*
+!infrastructure/docker/extra-ca/.gitkeep

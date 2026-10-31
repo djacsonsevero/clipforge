@@ -1,0 +1,6 @@
+# Arquivos vão para contêineres Linux: sempre LF, mesmo em checkout no Windows.
+* text=auto eol=lf
+*.ico binary
+*.png binary
+*.jpg binary
+*.woff2 binary
