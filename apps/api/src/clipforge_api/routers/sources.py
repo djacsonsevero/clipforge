@@ -3,13 +3,14 @@ import uuid
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Request, status
+from fastapi import APIRouter, HTTPException, Query, Request, status
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, HttpUrl
 
 from clipforge_api.dependencies import AdminWriter, Authenticated, DbSession, client_ip
 from clipforge_core.domain.enums import LicenseType, PermissionStatus, SourceCategory
-from clipforge_core.domain.permissions import DenialReason
+from clipforge_core.domain.permissions import DenialReason, PermissionDecision
 from clipforge_core.models import SourcePermission
+from clipforge_core.services import discovery, jobs
 from clipforge_core.services import sources as service
 from clipforge_core.services.sources import SourceView
 
@@ -101,9 +102,22 @@ class SourceListOut(BaseModel):
     total: int
 
 
+class DiscoveryJobOut(BaseModel):
+    job_id: uuid.UUID
+
+
+def decision_out(decision: PermissionDecision) -> DecisionOut:
+    return DecisionOut(
+        allowed=decision.allowed,
+        effective_status=decision.effective_status,
+        reason=decision.reason,
+        requires_attribution=decision.requires_attribution,
+        requires_share_alike=decision.requires_share_alike,
+    )
+
+
 def _to_out(view: SourceView) -> SourceOut:
     source = view.source
-    decision = view.decision
     return SourceOut(
         id=source.id,
         name=source.name,
@@ -118,13 +132,7 @@ def _to_out(view: SourceView) -> SourceOut:
         archived_at=source.archived_at,
         created_at=source.created_at,
         permission=PermissionOut.model_validate(view.permission) if view.permission else None,
-        decision=DecisionOut(
-            allowed=decision.allowed,
-            effective_status=decision.effective_status,
-            reason=decision.reason,
-            requires_attribution=decision.requires_attribution,
-            requires_share_alike=decision.requires_share_alike,
-        ),
+        decision=decision_out(view.decision),
     )
 
 
@@ -210,3 +218,22 @@ def record_permission(
     db.commit()
     db.expire_all()
     return _to_out(service.get_source_view(db, source_id))
+
+
+@router.post("/{source_id}/discover", status_code=status.HTTP_202_ACCEPTED)
+def discover_now(
+    source_id: uuid.UUID, context: AdminWriter, request: Request, db: DbSession
+) -> DiscoveryJobOut:
+    job = discovery.request_discovery(
+        db, source_id, actor_id=context.user.id, ip=client_ip(request)
+    )
+    db.commit()
+    try:
+        jobs.enqueue(job)
+    except Exception as exc:
+        jobs.fail_job(db, job, "ENQUEUE_FAILED", "Falha ao enviar para a fila.")
+        db.commit()
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "A fila está indisponível. Tente de novo."
+        ) from exc
+    return DiscoveryJobOut(job_id=job.id)

@@ -7,7 +7,7 @@ from starlette.concurrency import run_in_threadpool
 
 from clipforge_api.auth.service import ensure_initial_admin
 from clipforge_api.middleware import RequestContextMiddleware
-from clipforge_api.routers import audit, auth, health, sources, system, users
+from clipforge_api.routers import audit, auth, discovery, health, jobs, sources, system, users
 from clipforge_core import __version__
 from clipforge_core.config import get_settings
 from clipforge_core.logging import configure_logging
@@ -53,6 +53,8 @@ def create_app() -> FastAPI:
     app.include_router(auth.router, prefix="/api/v1/auth", tags=["auth"])
     app.include_router(users.router, prefix="/api/v1/users", tags=["users"])
     app.include_router(sources.router, prefix="/api/v1/sources", tags=["sources"])
+    app.include_router(discovery.router, prefix="/api/v1/discovery", tags=["discovery"])
+    app.include_router(jobs.router, prefix="/api/v1/jobs", tags=["jobs"])
     app.include_router(audit.router, prefix="/api/v1/audit", tags=["audit"])
     app.include_router(system.router, prefix="/api/v1/system", tags=["system"])
     return app

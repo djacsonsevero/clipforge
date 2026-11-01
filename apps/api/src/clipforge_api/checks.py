@@ -12,6 +12,7 @@ from clipforge_core.config import get_settings
 from clipforge_core.db.migration_state import is_schema_current
 from clipforge_core.db.session import get_engine
 from clipforge_core.queue import celery_app
+from clipforge_core.services.scheduler_state import SchedulerTick, read_tick
 
 logger = structlog.get_logger(__name__)
 
@@ -49,6 +50,19 @@ def _ping_worker() -> bool:
     return bool(celery_app.control.ping(timeout=1.0))
 
 
+def _scheduler_is_ticking() -> bool:
+    return read_tick() is not None
+
+
+def read_scheduler_tick() -> SchedulerTick | None:
+    """Sem Redis não há como saber: o painel mostra o agendador como fora do ar."""
+    try:
+        return read_tick()
+    except Exception as exc:
+        logger.warning("dependency_check_failed", component="scheduler", error=repr(exc))
+        return None
+
+
 def _run(name: str, check: Callable[[], bool]) -> ComponentStatus:
     try:
         return ComponentStatus.UP if check() else ComponentStatus.DOWN
@@ -71,3 +85,7 @@ def check_redis() -> ComponentStatus:
 
 def check_worker() -> ComponentStatus:
     return _run("worker", _ping_worker)
+
+
+def check_scheduler() -> ComponentStatus:
+    return _run("scheduler", _scheduler_is_ticking)

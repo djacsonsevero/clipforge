@@ -24,6 +24,7 @@ class SystemStatus(BaseModel):
     migrations: ComponentStatus
     redis: ComponentStatus
     worker: ComponentStatus
+    scheduler: ComponentStatus
 
 
 @router.get("/status")
@@ -36,7 +37,8 @@ def system_status(_: Authenticated) -> SystemStatus:
     redis = checks.check_redis()
     # Sem broker, o ping do Celery só gastaria tempo tentando reconectar.
     worker = checks.check_worker() if redis is ComponentStatus.UP else ComponentStatus.DOWN
-    components = (database, migrations, redis, worker)
+    scheduler = checks.check_scheduler() if redis is ComponentStatus.UP else ComponentStatus.DOWN
+    components = (database, migrations, redis, worker, scheduler)
     overall = (
         OverallStatus.OK
         if all(item is ComponentStatus.UP for item in components)
@@ -50,4 +52,5 @@ def system_status(_: Authenticated) -> SystemStatus:
         migrations=migrations,
         redis=redis,
         worker=worker,
+        scheduler=scheduler,
     )
