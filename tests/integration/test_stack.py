@@ -73,6 +73,21 @@ def test_scheduler_cycle_runs_through_the_worker_and_reports_life() -> None:
     assert read_tick() is not None
 
 
+def test_media_queue_has_a_worker() -> None:
+    result = celery_app.send_task("system.ping", queue="media").get(timeout=30)
+    assert result["hostname"]
+
+
+def test_upload_route_accepts_bodies_over_the_general_limit(http: httpx2.Client) -> None:
+    """A API recusa sem ler o corpo, e por isso o Nginx às vezes responde 502 em vez de 401.
+    O que importa aqui: nunca 413, que indicaria o limite geral aplicado a esta rota.
+    """
+    body = b"x" * (11 * 1024 * 1024)
+    path = f"/api/v1/discovery/videos/{uuid.uuid4()}/asset"
+    assert http.put(path, params={"filename": "a.mp4"}, content=body).status_code in {401, 502}
+    assert http.put("/api/v1/sources/x", content=body).status_code == 413
+
+
 def test_settings_table_accepts_json() -> None:
     engine = create_engine(get_settings().database_url.get_secret_value())
     key = f"test.{uuid.uuid4().hex}"

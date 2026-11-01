@@ -93,7 +93,7 @@ def test_discovery_paths_are_valid() -> None:
         (VideoStatus.DISCOVERED, VideoStatus.AWAITING_ASSET),
         (VideoStatus.REJECTED, VideoStatus.DOWNLOADING),
         (VideoStatus.REJECTED, VideoStatus.AWAITING_ASSET),
-        (VideoStatus.FAILED, VideoStatus.DOWNLOADED),
+        (VideoStatus.FAILED, VideoStatus.TRANSCRIBING),
     ],
 )
 def test_skipping_the_gate_is_refused(current: VideoStatus, target: VideoStatus) -> None:
