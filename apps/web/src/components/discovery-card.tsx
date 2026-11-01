@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
-import { Button, Card, ErrorMessage, StatusText } from "@/components/ui";
+import { useRouter } from "next/navigation";
+import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { Button, Card, ErrorMessage, Field, Input, StatusText } from "@/components/ui";
 import { api, type Job, type Source } from "@/lib/api";
 import {
   formatDateTime,
@@ -18,6 +19,8 @@ export function DiscoveryCard({ source, canRun }: { source: Source; canRun: bool
   const [job, setJob] = useState<Job | null>(null);
   const [videoCount, setVideoCount] = useState<number | null>(null);
   const [requesting, setRequesting] = useState(false);
+  const [title, setTitle] = useState("");
+  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -60,13 +63,44 @@ export function DiscoveryCard({ source, canRun }: { source: Source; canRun: bool
     }
   }
 
+  async function addVideo(event: FormEvent) {
+    event.preventDefault();
+    setError(null);
+    try {
+      const video = await api<{ id: string }>(`/sources/${source.id}/videos`, {
+        method: "POST",
+        body: { title },
+      });
+      router.push(`/videos/${video.id}`);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
   const isYouTube = source.platform === "YOUTUBE";
   const skipReason = job?.status === "SKIPPED" ? job.error_type : null;
 
   return (
     <Card title="Descoberta de vídeos">
       {!isYouTube && (
-        <p className="text-sm text-muted">A busca automática ainda só atende fontes do YouTube.</p>
+        <>
+          <p className="text-sm text-muted">
+            A busca automática só atende fontes do YouTube. Em um acervo, adicione cada vídeo e envie
+            o arquivo.
+          </p>
+          {canRun && source.decision.allowed && (
+            <form onSubmit={addVideo} className="mt-3 flex items-end gap-3">
+              <div className="flex-1">
+                <Field label="Título do vídeo">
+                  <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={300} />
+                </Field>
+              </div>
+              <Button type="submit" variant="secondary" disabled={!title.trim()}>
+                Adicionar vídeo
+              </Button>
+            </form>
+          )}
+        </>
       )}
       {isYouTube && !source.decision.allowed && (
         <p className="text-sm text-muted">A busca só roda enquanto a fonte estiver liberada.</p>

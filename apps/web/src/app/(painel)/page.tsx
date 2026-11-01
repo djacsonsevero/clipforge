@@ -1,3 +1,4 @@
+import { StoragePanel } from "@/components/storage-panel";
 import { SystemStatusPanel } from "@/components/system-status-panel";
 import { PageTitle } from "@/components/ui";
 
@@ -6,6 +7,9 @@ export default function StatusPage() {
     <div className="max-w-2xl">
       <PageTitle title="Status do sistema" />
       <SystemStatusPanel />
+      <div className="mt-6">
+        <StoragePanel />
+      </div>
     </div>
   );
 }

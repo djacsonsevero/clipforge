@@ -67,6 +67,10 @@ export const ACTION_LABELS: Record<string, string> = {
   "source.archived": "Arquivou fonte",
   "source.permission_recorded": "Registrou permissão",
   "source.discovery_requested": "Pediu busca de vídeos",
+  "video.created": "Criou vídeo de acervo",
+  "video.asset_uploaded": "Enviou arquivo",
+  "video.asset_url_requested": "Pediu download por link",
+  "video.retry_requested": "Pediu nova tentativa",
 };
 
 export const VIDEO_STATUS_LABELS: Record<string, string> = {
@@ -95,6 +99,9 @@ export const JOB_STATUS_LABELS: Record<string, string> = {
 export const JOB_TYPE_LABELS: Record<string, string> = {
   "discovery.discover_source": "Buscar vídeos da fonte",
   "discovery.refresh_metadata": "Atualizar metadados",
+  "media.download_asset": "Baixar arquivo do link",
+  "media.extract_audio": "Extrair áudio",
+  "media.transcribe": "Transcrever",
 };
 
 export const JOB_SKIP_LABELS: Record<string, string> = {
@@ -110,7 +117,29 @@ export function jobSummary(result: Record<string, unknown> | null): string {
   if ("refreshed" in result) {
     return `${result.refreshed} atualizados, ${result.unavailable} indisponíveis, ${result.purged} expurgados`;
   }
+  if ("segments" in result) {
+    return `${result.segments} trechos em ${formatDuration(Number(result.processing_seconds))}`;
+  }
+  if ("blocked_by_gate" in result) return "Bloqueado pelo portão de permissão";
+  if ("duration_seconds" in result) return `Áudio de ${formatDuration(Number(result.duration_seconds))}`;
+  if ("size_bytes" in result) return formatBytes(Number(result.size_bytes));
   return "—";
+}
+
+export function formatBytes(bytes: number): string {
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${unit === 0 ? value : value.toFixed(1)} ${units[unit]}`;
+}
+
+export function formatTimestamp(ms: number): string {
+  const total = Math.floor(ms / 1000);
+  return `${formatDuration(total)}.${String(ms % 1000).padStart(3, "0")}`;
 }
 
 export function formatDuration(seconds: number | null): string {

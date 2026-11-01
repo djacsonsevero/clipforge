@@ -165,3 +165,77 @@ export type Job = {
   duration_ms: number | null;
   created_at: string;
 };
+
+export type Asset = {
+  id: string;
+  kind: "original" | "audio";
+  acquisition_method: string;
+  acquired_from: string | null;
+  sha256: string;
+  size_bytes: number;
+  codec: string | null;
+  width: number | null;
+  height: number | null;
+  duration_seconds: number | null;
+  created_at: string;
+};
+
+export type TranscriptSegment = {
+  seq: number;
+  start_ms: number;
+  end_ms: number;
+  text: string;
+  confidence: number | null;
+};
+
+export type Transcript = {
+  id: string;
+  engine: string;
+  model: string;
+  language: string;
+  avg_confidence: number | null;
+  processing_seconds: number | null;
+  created_at: string;
+  segments: TranscriptSegment[];
+  total_segments: number;
+};
+
+export type StorageStatus = {
+  total_bytes: number;
+  free_bytes: number;
+  min_free_bytes: number;
+  original_bytes: number;
+  audio_bytes: number;
+  original_count: number;
+};
+
+/** O fetch não informa o progresso de um envio; em arquivos de horas, isso faz falta. */
+export function uploadFile(path: string, file: File, onProgress: (percent: number) => void) {
+  return new Promise<void>((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("PUT", `/api/v1${path}?filename=${encodeURIComponent(file.name)}`);
+    if (csrfToken) request.setRequestHeader("X-CSRF-Token", csrfToken);
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(Math.floor((event.loaded / event.total) * 100));
+    };
+    request.onload = () => {
+      if (request.status >= 200 && request.status < 300) {
+        resolve();
+        return;
+      }
+      if (request.status === 502) {
+        reject(new ApiError(502, "O envio foi recusado. Recarregue a página e confira o vídeo."));
+        return;
+      }
+      let payload: unknown = null;
+      try {
+        payload = JSON.parse(request.responseText);
+      } catch {}
+      reject(new ApiError(request.status, errorMessage(payload, request.status)));
+    };
+    // A API recusa sem ler o arquivo (sessão expirada, vídeo bloqueado), o que corta a conexão.
+    request.onerror = () =>
+      reject(new ApiError(0, "O envio foi interrompido. Recarregue a página e confira o vídeo."));
+    request.send(file);
+  });
+}

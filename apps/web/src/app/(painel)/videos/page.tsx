@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ErrorMessage, Field, Input, PageTitle, Select, StatusText } from "@/components/ui";
@@ -127,19 +128,16 @@ export default function VideosPage() {
                     {video.relevance_score ?? "—"}
                   </td>
                   <td className="max-w-md px-4 py-3">
-                    <a
-                      href={video.source_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="font-medium underline"
-                    >
+                    <Link href={`/videos/${video.id}`} className="font-medium underline">
                       {video.title ?? video.source_video_id}
-                    </a>
+                    </Link>
                     <span className="block text-xs text-muted">
                       {video.source_channel ??
                         (video.unavailable_at
                           ? "Indisponível no YouTube"
-                          : "Metadados expurgados por idade")}
+                          : video.metadata_purged_at
+                            ? "Metadados expurgados por idade"
+                            : "Acervo")}
                     </span>
                   </td>
                   <td className="whitespace-nowrap px-4 py-3">
