@@ -32,7 +32,7 @@ select = ["E", "F", "I", "B", "UP", "S", "C4", "RUF"]
 ignore = ["S101"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["clipforge_api", "clipforge_core", "clipforge_worker"]
+known-first-party = ["clipforge_api", "clipforge_core", "clipforge_worker", "clipforge_youtube"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S105", "S106", "S108", "S603", "S607"]
@@ -40,7 +40,7 @@ known-first-party = ["clipforge_api", "clipforge_core", "clipforge_worker"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["apps/api/src", "apps/worker/src", "packages/core/src"]
+files = ["apps/api/src", "apps/worker/src", "packages/core/src", "packages/youtube/src"]
 exclude = ["migrations/"]
 
 [[tool.mypy.overrides]]

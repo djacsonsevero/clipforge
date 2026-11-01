@@ -23,6 +23,7 @@ COPY pyproject.toml uv.lock ./
 COPY apps/api/pyproject.toml apps/api/pyproject.toml
 COPY apps/worker/pyproject.toml apps/worker/pyproject.toml
 COPY packages/core/pyproject.toml packages/core/pyproject.toml
+COPY packages/youtube/pyproject.toml packages/youtube/pyproject.toml
 
 FROM base AS api
 RUN uv sync --frozen --no-dev --no-install-workspace --package clipforge-api
@@ -39,6 +40,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 RUN uv sync --frozen --no-dev --no-install-workspace --package clipforge-worker
 COPY packages/core packages/core
+COPY packages/youtube packages/youtube
 COPY apps/worker apps/worker
 RUN uv sync --frozen --no-dev --package clipforge-worker
 USER clipforge
@@ -47,6 +49,7 @@ CMD ["celery", "-A", "clipforge_worker.app", "worker", "--queues", "default,medi
 FROM base AS test
 RUN uv sync --frozen --all-packages --no-install-workspace
 COPY packages/core packages/core
+COPY packages/youtube packages/youtube
 COPY apps/api apps/api
 COPY apps/worker apps/worker
 COPY tests tests

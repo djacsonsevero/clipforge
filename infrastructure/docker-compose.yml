@@ -7,6 +7,9 @@ x-python-env: &python-env
   DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-clipforge}:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}@postgres:5432/${POSTGRES_DB:-clipforge}
   REDIS_URL: redis://:${REDIS_PASSWORD:?defina REDIS_PASSWORD no .env}@redis:6379/0
   MEDIA_ROOT: /data/media
+  YOUTUBE_METADATA_MAX_AGE_DAYS: ${YOUTUBE_METADATA_MAX_AGE_DAYS:-30}
+  YOUTUBE_QUOTA_DISCOVERY_BUDGET: ${YOUTUBE_QUOTA_DISCOVERY_BUDGET:-8000}
+  DISCOVERY_MAX_VIDEOS_PER_POLL: ${DISCOVERY_MAX_VIDEOS_PER_POLL:-200}
 
 services:
   postgres:
@@ -100,6 +103,7 @@ services:
     environment:
       <<: *python-env
       CELERY_WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
+      YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:-}
     volumes:
       - media_data:/data/media
     depends_on:
@@ -107,13 +111,25 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
-    networks: [backend]
+    # Único serviço da aplicação com saída para a internet: é ele quem fala com o YouTube.
+    networks: [backend, egress]
     healthcheck:
       test: ["CMD-SHELL", "celery -A clipforge_worker.app inspect ping --destination celery@$$HOSTNAME --timeout 5"]
       interval: 30s
       timeout: 20s
       retries: 5
       start_period: 30s
+
+  # Uma única instância: duas enfileirariam cada ciclo em dobro.
+  beat:
+    image: clipforge-worker:dev
+    restart: unless-stopped
+    command: ["celery", "-A", "clipforge_worker.app", "beat", "--schedule", "/tmp/celerybeat-schedule", "--loglevel", "INFO"]
+    environment: *python-env
+    depends_on:
+      worker:
+        condition: service_started
+    networks: [backend]
 
   web:
     build:
@@ -175,3 +191,4 @@ networks:
   backend:
     internal: true
   edge:
+  egress:
