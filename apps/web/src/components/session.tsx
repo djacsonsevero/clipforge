@@ -20,6 +20,8 @@ export function useIsAdmin(): boolean {
 const NAV = [
   { href: "/", label: "Status", adminOnly: false },
   { href: "/fontes", label: "Fontes", adminOnly: false },
+  { href: "/videos", label: "Vídeos", adminOnly: false },
+  { href: "/jobs", label: "Jobs", adminOnly: false },
   { href: "/usuarios", label: "Usuários", adminOnly: true },
   { href: "/auditoria", label: "Auditoria", adminOnly: true },
   { href: "/conta", label: "Conta", adminOnly: false },

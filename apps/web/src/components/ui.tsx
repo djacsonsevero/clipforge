@@ -78,8 +78,11 @@ export function Card({ title, children }: { title?: string; children: ReactNode 
 
 const STATUS_TONE: Record<string, string> = {
   AUTHORIZED: "text-up",
+  SUCCEEDED: "text-up",
+  AWAITING_ASSET: "text-foreground",
   REJECTED: "text-down",
   EXPIRED: "text-down",
+  FAILED: "text-down",
 };
 
 export function StatusText({ status, label }: { status: string; label: string }) {

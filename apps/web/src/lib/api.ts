@@ -99,6 +99,7 @@ export type Source = {
   language: string;
   poll_interval_minutes: number;
   notes: string | null;
+  last_polled_at: string | null;
   archived_at: string | null;
   created_at: string;
   permission: Permission | null;
@@ -114,5 +115,53 @@ export type AuditEvent = {
   before: Record<string, unknown> | null;
   after: Record<string, unknown> | null;
   ip: string | null;
+  created_at: string;
+};
+
+export type Video = {
+  id: string;
+  source_id: string;
+  source_video_id: string;
+  source_url: string;
+  source_channel: string | null;
+  title: string | null;
+  published_at: string | null;
+  duration_seconds: number | null;
+  platform_license: string | null;
+  licensed_content: boolean;
+  license_type: string;
+  processing_status: string;
+  rejection_reason: string | null;
+  relevance_score: number | null;
+  relevance_breakdown: Record<string, unknown> | null;
+  metadata_refreshed_at: string;
+  metadata_purged_at: string | null;
+  unavailable_at: string | null;
+  created_at: string;
+  decision: Decision;
+};
+
+export type DiscoveryStatus = {
+  scheduler_up: boolean;
+  youtube_key_configured: boolean | null;
+  quota: { day: string; units: number; calls: number; budget: number; exhausted: boolean };
+  videos_by_status: Record<string, number>;
+};
+
+export type Job = {
+  id: string;
+  job_type: string;
+  entity_type: string | null;
+  entity_id: string | null;
+  queue: string;
+  status: string;
+  attempt: number;
+  max_attempts: number;
+  error_type: string | null;
+  error_message: string | null;
+  result: Record<string, unknown> | null;
+  started_at: string | null;
+  finished_at: string | null;
+  duration_ms: number | null;
   created_at: string;
 };

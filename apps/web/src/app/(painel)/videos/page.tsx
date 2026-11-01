@@ -1,0 +1,198 @@
+"use client";
+
+import { useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import { ErrorMessage, Field, Input, PageTitle, Select, StatusText } from "@/components/ui";
+import { api, type DiscoveryStatus, type Video } from "@/lib/api";
+import {
+  DENIAL_LABELS,
+  formatDateTime,
+  formatDuration,
+  LICENSE_LABELS,
+  VIDEO_STATUS_LABELS,
+} from "@/lib/labels";
+
+function scoreDetails(video: Video): string | undefined {
+  const details = video.relevance_breakdown;
+  if (!details) return undefined;
+  return `Tema ${details.theme} · Duração ${details.duration} · Novidade ${details.novelty} · Interesse ${details.interest}`;
+}
+
+export default function VideosPage() {
+  const sourceId = useSearchParams().get("fonte");
+  const [videos, setVideos] = useState<Video[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [overview, setOverview] = useState<DiscoveryStatus | null>(null);
+  const [status, setStatus] = useState("");
+  const [search, setSearch] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const params = new URLSearchParams({ limit: "100" });
+    if (sourceId) params.set("source_id", sourceId);
+    if (status) params.set("status", status);
+    if (search) params.set("q", search);
+    try {
+      const [data, current] = await Promise.all([
+        api<{ items: Video[]; total: number }>(`/discovery/videos?${params}`),
+        api<DiscoveryStatus>("/discovery/status"),
+      ]);
+      setVideos(data.items);
+      setTotal(data.total);
+      setOverview(current);
+      setError(null);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }, [sourceId, status, search]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  return (
+    <>
+      <PageTitle title="Vídeos" />
+
+      {overview && (
+        <dl className="mb-6 grid gap-3 sm:grid-cols-3">
+          <Metric
+            label="Aguardando arquivo"
+            value={String(overview.videos_by_status.AWAITING_ASSET ?? 0)}
+            hint="O YouTube não permite baixar: o arquivo precisa vir do titular ou de um parceiro."
+          />
+          <Metric
+            label="Cota do YouTube hoje"
+            value={`${overview.quota.units} de ${overview.quota.budget}`}
+            hint={
+              overview.quota.exhausted
+                ? "Esgotada. Volta à meia-noite do Pacífico."
+                : "Unidades reservadas para a descoberta."
+            }
+          />
+          <Metric
+            label="Busca automática"
+            value={automationLabel(overview)}
+            hint={
+              overview.youtube_key_configured === false
+                ? "Defina YOUTUBE_API_KEY no .env."
+                : "Roda só para fontes liberadas."
+            }
+          />
+        </dl>
+      )}
+
+      <div className="mb-4 grid gap-3 sm:grid-cols-2">
+        <Field label="Buscar por título">
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} />
+        </Field>
+        <Field label="Estado">
+          <Select value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="">Todos</option>
+            {Object.entries(VIDEO_STATUS_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </div>
+
+      <ErrorMessage message={error} />
+
+      {videos?.length === 0 && (
+        <p className="rounded-lg border border-border bg-surface p-8 text-center text-sm text-muted">
+          Nenhum vídeo encontrado.
+        </p>
+      )}
+
+      {videos && videos.length > 0 && (
+        <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-border text-left text-muted">
+                <th className="px-4 py-3 font-medium">Pré-score</th>
+                <th className="px-4 py-3 font-medium">Vídeo</th>
+                <th className="px-4 py-3 font-medium">Duração</th>
+                <th className="px-4 py-3 font-medium">Publicado</th>
+                <th className="px-4 py-3 font-medium">Licença</th>
+                <th className="px-4 py-3 font-medium">Estado</th>
+                <th className="px-4 py-3 font-medium">Uso</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {videos.map((video) => (
+                <tr key={video.id} className="align-top">
+                  <td className="px-4 py-3 font-medium" title={scoreDetails(video)}>
+                    {video.relevance_score ?? "—"}
+                  </td>
+                  <td className="max-w-md px-4 py-3">
+                    <a
+                      href={video.source_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-medium underline"
+                    >
+                      {video.title ?? video.source_video_id}
+                    </a>
+                    <span className="block text-xs text-muted">
+                      {video.source_channel ??
+                        (video.unavailable_at
+                          ? "Indisponível no YouTube"
+                          : "Metadados expurgados por idade")}
+                    </span>
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3">
+                    {formatDuration(video.duration_seconds)}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3">
+                    {formatDateTime(video.published_at)}
+                  </td>
+                  <td className="px-4 py-3">{LICENSE_LABELS[video.license_type]}</td>
+                  <td className="px-4 py-3">
+                    <StatusText
+                      status={video.processing_status}
+                      label={VIDEO_STATUS_LABELS[video.processing_status]}
+                    />
+                  </td>
+                  <td className="px-4 py-3">
+                    {video.decision.allowed ? (
+                      <span className="font-medium text-up">Liberado</span>
+                    ) : (
+                      <span className="font-medium text-down">Bloqueado</span>
+                    )}
+                    {video.decision.reason && (
+                      <span className="mt-1 block text-xs text-muted">
+                        {DENIAL_LABELS[video.decision.reason]}
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="border-t border-border px-4 py-3 text-xs text-muted">
+            {total} {total === 1 ? "vídeo" : "vídeos"}
+          </p>
+        </div>
+      )}
+    </>
+  );
+}
+
+function automationLabel(overview: DiscoveryStatus): string {
+  if (!overview.scheduler_up) return "Agendador fora do ar";
+  if (overview.youtube_key_configured === false) return "Sem chave da API";
+  if (overview.quota.exhausted) return "Pausada pela cota";
+  return "Ativa";
+}
+
+function Metric({ label, value, hint }: { label: string; value: string; hint: string }) {
+  return (
+    <div className="rounded-lg border border-border bg-surface p-4">
+      <dt className="text-sm text-muted">{label}</dt>
+      <dd className="mt-1 text-xl font-semibold">{value}</dd>
+      <dd className="mt-1 text-xs text-muted">{hint}</dd>
+    </div>
+  );
+}

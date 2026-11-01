@@ -11,6 +11,7 @@ const COMPONENTS = [
   { key: "migrations", label: "Migrações do banco" },
   { key: "redis", label: "Fila (Redis)" },
   { key: "worker", label: "Worker" },
+  { key: "scheduler", label: "Agendador" },
 ] as const;
 
 type ComponentKey = (typeof COMPONENTS)[number]["key"];

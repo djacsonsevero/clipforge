@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { DiscoveryCard } from "@/components/discovery-card";
 import { PermissionForm } from "@/components/permission-form";
 import { useIsAdmin } from "@/components/session";
 import { SourceForm } from "@/components/source-form";
@@ -104,6 +105,8 @@ export default function SourceDetailPage() {
           )}
         </Card>
 
+        <DiscoveryCard source={source} canRun={canEdit} />
+
         <Card title="Dados da fonte">
           {editing ? (
             <SourceForm
@@ -162,6 +165,7 @@ export default function SourceDetailPage() {
                     Válida até {formatDateTime(item.valid_until)}
                   </p>
                 )}
+                {item.notes && <p className="mt-1 text-xs text-muted">{item.notes}</p>}
               </li>
             ))}
           </ol>
