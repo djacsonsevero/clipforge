@@ -261,6 +261,7 @@ def update_source(
 ) -> SourceView:
     source = _active_source(session, source_id)
     before = _fields_snapshot(source)
+    url_changed = fields.url != source.url
     source.name = fields.name
     source.url = fields.url
     source.platform = detect_platform(fields.url).value
@@ -284,6 +285,19 @@ def update_source(
         after=_fields_snapshot(source),
         ip=ip,
     )
+    # A autorização foi dada para aquela URL: apontar para outro canal não pode herdá-la.
+    if url_changed:
+        record_permission(
+            session,
+            source.id,
+            PermissionInput(
+                status=PermissionStatus.PENDING,
+                license_type=LicenseType.UNKNOWN,
+                notes="URL da fonte alterada; a autorização anterior deixou de valer.",
+            ),
+            actor_id=actor_id,
+            ip=ip,
+        )
     return get_source_view(session, source.id)
 
 

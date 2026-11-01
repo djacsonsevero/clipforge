@@ -1,0 +1,115 @@
+"""Pré-score de relevância, só com metadados.
+
+Qualidade do áudio, presença de fala e densidade de informação dependem do arquivo e entram no
+score final, depois da transcrição (docs/01-analise-de-requisitos.md, A6). O score só ordena a
+fila: não rejeita nada, e nenhum tema é penalizado.
+"""
+
+import re
+import unicodedata
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+from clipforge_core.domain.enums import SourceCategory
+
+WEIGHTS = {"theme": 0.40, "duration": 0.25, "novelty": 0.20, "interest": 0.15}
+PENDING_FACTORS = ("audio_quality", "speech_presence", "information_density")
+
+THEME_TERMS = frozenset(
+    """
+    alcorao anjo anjos apocalipse apostolo arqueologia ateismo ateu biblia bible budismo buddhism
+    cabala catolica catolico catholic christian christianity conspiracao conspiracy crista
+    cristianismo cristao cristo demonio deus divino espirita espiritismo espiritual
+    espiritualidade evangelho faith faraos filosofia god gospel heresia hinduismo igreja
+    illuminati inquisicao islam islamismo jesus judaismo judaism maconaria messias mistica
+    misterio misterios mystery philosophy profecia profeta prophecy religiao religioes religion
+    sagrado santo seita spiritual spirituality teologia templarios templo theology vaticano
+    """.split()
+)
+INTEREST_TERMS = frozenset(
+    """
+    debate entrevista interview podcast revelacao revelado segredo segredos secret oculto
+    escondido verdade truth historia history origem proibido controverso polemica descoberta
+    """.split()
+)
+
+THEME_BASE_KNOWN_CATEGORY = 30
+THEME_POINTS_TITLE = 15
+THEME_POINTS_TEXT = 5
+INTEREST_BASE = 40
+INTEREST_POINTS_QUESTION = 20
+INTEREST_POINTS_TERM = 15
+NOVELTY_HALF_LIFE_DAYS = 180
+NOVELTY_FLOOR = 10
+
+
+@dataclass(frozen=True)
+class RelevanceInput:
+    title: str
+    description: str
+    tags: tuple[str, ...]
+    category: SourceCategory
+    duration_seconds: int | None
+    published_at: datetime | None
+
+
+@dataclass(frozen=True)
+class RelevanceResult:
+    score: int
+    breakdown: dict[str, Any]
+
+
+def _tokens(text: str) -> set[str]:
+    plain = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
+    return set(re.findall(r"[a-z0-9]+", plain))
+
+
+def _theme(data: RelevanceInput) -> int:
+    base = THEME_BASE_KNOWN_CATEGORY if data.category is not SourceCategory.OTHER else 0
+    title_hits = _tokens(data.title) & THEME_TERMS
+    text_hits = (_tokens(data.description) | _tokens(" ".join(data.tags))) & THEME_TERMS
+    score = (
+        base
+        + len(title_hits) * THEME_POINTS_TITLE
+        + len(text_hits - title_hits) * THEME_POINTS_TEXT
+    )
+    return min(score, 100)
+
+
+def _interest(data: RelevanceInput) -> int:
+    question = INTEREST_POINTS_QUESTION if "?" in data.title else 0
+    hits = _tokens(data.title) & INTEREST_TERMS
+    return min(INTEREST_BASE + question + len(hits) * INTEREST_POINTS_TERM, 100)
+
+
+def _novelty(published_at: datetime | None, now: datetime) -> int:
+    if published_at is None:
+        return NOVELTY_FLOOR
+    age_days = max((now - published_at).total_seconds() / 86400, 0)
+    remaining: float = 0.5 ** (age_days / NOVELTY_HALF_LIFE_DAYS)
+    return max(round(100 * remaining), NOVELTY_FLOOR)
+
+
+def _duration(seconds: int | None) -> int:
+    """Vídeos longos rendem mais cortes de 30 a 90 s; muito curtos quase não têm o que cortar."""
+    if not seconds:
+        return 0
+    for limit, score in ((180, 15), (600, 60), (7200, 100), (14400, 70)):
+        if seconds <= limit:
+            return score
+    return 40
+
+
+def pre_score(data: RelevanceInput, *, now: datetime) -> RelevanceResult:
+    factors = {
+        "theme": _theme(data),
+        "duration": _duration(data.duration_seconds),
+        "novelty": _novelty(data.published_at, now),
+        "interest": _interest(data),
+    }
+    score = round(sum(WEIGHTS[name] * value for name, value in factors.items()))
+    return RelevanceResult(
+        score=score,
+        breakdown={"stage": "metadata", **factors, "pending": list(PENDING_FACTORS)},
+    )

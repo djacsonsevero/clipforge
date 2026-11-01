@@ -1,0 +1,201 @@
+"""Registro de jobs: toda tarefa de negócio tem uma linha em processing_jobs."""
+
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from sqlalchemy import func, select, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from clipforge_core.domain.enums import JobStatus
+from clipforge_core.models import ProcessingJob, ProcessingLog
+from clipforge_core.queue import celery_app
+from clipforge_core.services.errors import NotFoundError
+
+ACTIVE_STATUSES = (JobStatus.QUEUED.value, JobStatus.RUNNING.value, JobStatus.RETRYING.value)
+WAITING_STATUSES = (JobStatus.QUEUED.value, JobStatus.RETRYING.value)
+# Sem worker por este tempo, a mensagem provavelmente se perdeu.
+STALE_WAITING = timedelta(hours=1)
+STALE_RUNNING_MARGIN = timedelta(minutes=2)
+
+
+def create_job(
+    session: Session,
+    *,
+    job_type: str,
+    queue: str,
+    idempotency_key: str,
+    timeout_seconds: int,
+    max_attempts: int,
+    entity_type: str | None = None,
+    entity_id: str | None = None,
+) -> ProcessingJob | None:
+    """Devolve None se a chave já foi usada: o mesmo trabalho não entra duas vezes."""
+    job_id = session.execute(
+        insert(ProcessingJob)
+        .values(
+            id=uuid.uuid4(),
+            job_type=job_type,
+            queue=queue,
+            status=JobStatus.QUEUED.value,
+            idempotency_key=idempotency_key,
+            timeout_seconds=timeout_seconds,
+            max_attempts=max_attempts,
+            entity_type=entity_type,
+            entity_id=entity_id,
+        )
+        .on_conflict_do_nothing(index_elements=["idempotency_key"])
+        .returning(ProcessingJob.id)
+    ).scalar_one_or_none()
+    return session.get(ProcessingJob, job_id) if job_id else None
+
+
+def enqueue(job: ProcessingJob) -> None:
+    """Chame depois do commit, senão o worker pode receber um job que ainda não existe."""
+    celery_app.send_task(job.job_type, args=[str(job.id)], queue=job.queue)
+
+
+def has_active_job(session: Session, job_type: str, entity_id: str) -> bool:
+    found = session.scalar(
+        select(ProcessingJob.id)
+        .where(
+            ProcessingJob.job_type == job_type,
+            ProcessingJob.entity_id == entity_id,
+            ProcessingJob.status.in_(ACTIVE_STATUSES),
+        )
+        .limit(1)
+    )
+    return found is not None
+
+
+def claim_job(session: Session, job_id: uuid.UUID, task_id: str | None) -> ProcessingJob | None:
+    """Só um worker assume o job; uma mensagem reentregue não o executa de novo."""
+    claimed = session.execute(
+        update(ProcessingJob)
+        .where(ProcessingJob.id == job_id, ProcessingJob.status.in_(WAITING_STATUSES))
+        .values(
+            status=JobStatus.RUNNING.value,
+            attempt=ProcessingJob.attempt + 1,
+            celery_task_id=task_id,
+            started_at=datetime.now(UTC),
+            finished_at=None,
+            error_type=None,
+            error_message=None,
+        )
+        .returning(ProcessingJob.id)
+    ).scalar_one_or_none()
+    if claimed is None:
+        return None
+    return session.get(ProcessingJob, claimed, populate_existing=True)
+
+
+def _finish(
+    job: ProcessingJob,
+    status: JobStatus,
+    *,
+    now: datetime,
+    result: dict[str, Any] | None = None,
+    error_type: str | None = None,
+    error_message: str | None = None,
+) -> None:
+    job.status = status.value
+    job.finished_at = now
+    if job.started_at is not None:
+        job.duration_ms = int((now - job.started_at).total_seconds() * 1000)
+    job.result = result
+    job.error_type = error_type
+    job.error_message = error_message
+
+
+def succeed_job(session: Session, job: ProcessingJob, result: dict[str, Any]) -> None:
+    _finish(job, JobStatus.SUCCEEDED, now=datetime.now(UTC), result=result)
+    log_job(session, job, "INFO", "Concluído.", result)
+
+
+def skip_job(session: Session, job: ProcessingJob, reason: str, result: dict[str, Any]) -> None:
+    _finish(
+        job,
+        JobStatus.SKIPPED,
+        now=datetime.now(UTC),
+        result=result,
+        error_type=reason,
+    )
+    log_job(session, job, "INFO", "Ignorado.", {"reason": reason})
+
+
+def fail_job(session: Session, job: ProcessingJob, error_type: str, message: str) -> None:
+    _finish(
+        job, JobStatus.FAILED, now=datetime.now(UTC), error_type=error_type, error_message=message
+    )
+    log_job(session, job, "ERROR", message, {"error_type": error_type})
+
+
+def mark_retrying(session: Session, job: ProcessingJob, error_type: str, message: str) -> None:
+    job.status = JobStatus.RETRYING.value
+    job.error_type = error_type
+    job.error_message = message
+    log_job(session, job, "WARNING", message, {"attempt": job.attempt})
+
+
+def log_job(
+    session: Session,
+    job: ProcessingJob,
+    level: str,
+    message: str,
+    context: dict[str, Any] | None = None,
+) -> None:
+    session.add(ProcessingLog(job_id=job.id, level=level, message=message, context=context))
+
+
+def reap_stale_jobs(session: Session, *, now: datetime) -> int:
+    """Encerra jobs sem chance de terminar, como os de um worker que morreu no meio."""
+    candidates = session.scalars(
+        select(ProcessingJob).where(ProcessingJob.status.in_(ACTIVE_STATUSES))
+    ).all()
+    reaped = 0
+    for job in candidates:
+        if job.status == JobStatus.RUNNING.value and job.started_at is not None:
+            deadline = job.started_at + timedelta(seconds=job.timeout_seconds)
+            stale = now > deadline + STALE_RUNNING_MARGIN
+        else:
+            stale = now > job.updated_at + STALE_WAITING
+        if stale:
+            fail_job(session, job, "STALE", "O job foi interrompido e não terminou.")
+            reaped += 1
+    return reaped
+
+
+def list_jobs(
+    session: Session,
+    *,
+    status: JobStatus | None = None,
+    job_type: str | None = None,
+    entity_id: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> tuple[list[ProcessingJob], int]:
+    query = select(ProcessingJob).order_by(ProcessingJob.created_at.desc(), ProcessingJob.id)
+    if status is not None:
+        query = query.where(ProcessingJob.status == status.value)
+    if job_type is not None:
+        query = query.where(ProcessingJob.job_type == job_type)
+    if entity_id is not None:
+        query = query.where(ProcessingJob.entity_id == entity_id)
+    total = session.scalar(select(func.count()).select_from(query.order_by(None).subquery())) or 0
+    return list(session.scalars(query.limit(limit).offset(offset))), total
+
+
+def get_job(session: Session, job_id: uuid.UUID) -> ProcessingJob:
+    job = session.get(ProcessingJob, job_id)
+    if job is None:
+        raise NotFoundError("Job não encontrado.")
+    return job
+
+
+def list_job_logs(session: Session, job_id: uuid.UUID) -> list[ProcessingLog]:
+    return list(
+        session.scalars(
+            select(ProcessingLog).where(ProcessingLog.job_id == job_id).order_by(ProcessingLog.id)
+        )
+    )

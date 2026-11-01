@@ -1,6 +1,20 @@
 from clipforge_core.models.audit import AuditEvent
+from clipforge_core.models.job import ProcessingJob, ProcessingLog
+from clipforge_core.models.quota import ApiQuotaUsage
 from clipforge_core.models.setting import Setting
 from clipforge_core.models.source import Source, SourcePermission
 from clipforge_core.models.user import User, UserSession
+from clipforge_core.models.video import SourceVideo
 
-__all__ = ["AuditEvent", "Setting", "Source", "SourcePermission", "User", "UserSession"]
+__all__ = [
+    "ApiQuotaUsage",
+    "AuditEvent",
+    "ProcessingJob",
+    "ProcessingLog",
+    "Setting",
+    "Source",
+    "SourcePermission",
+    "SourceVideo",
+    "User",
+    "UserSession",
+]

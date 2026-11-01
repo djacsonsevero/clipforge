@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
-from clipforge_core.domain.enums import LicenseType, PermissionStatus
+from clipforge_core.domain.enums import LicenseType, PermissionStatus, PlatformLicense
 
 
 class DenialReason(StrEnum):
@@ -17,6 +17,8 @@ class DenialReason(StrEnum):
     DERIVATIVES_NOT_ALLOWED = "DERIVATIVES_NOT_ALLOWED"
     COMMERCIAL_USE_NOT_ALLOWED = "COMMERCIAL_USE_NOT_ALLOWED"
     SHARE_ALIKE_NOT_ACCEPTED = "SHARE_ALIKE_NOT_ACCEPTED"
+    VIDEO_LICENSE_MISMATCH = "VIDEO_LICENSE_MISMATCH"
+    VIDEO_CLAIMED_BY_PARTNER = "VIDEO_CLAIMED_BY_PARTNER"
 
 
 @dataclass(frozen=True)
@@ -120,3 +122,42 @@ def evaluate_permission(
         requires_attribution=rule.attribution or facts.requires_attribution,
         requires_share_alike=rule.share_alike,
     )
+
+
+# O próprio titular autorizou: o selo de licença do vídeo na plataforma não muda esse acordo.
+DIRECT_GRANT_LICENSES = frozenset({LicenseType.OWN_CONTENT, LicenseType.EXPLICIT_PERMISSION})
+# O selo Creative Commons do YouTube é CC BY: exige crédito, ao contrário de CC0 e domínio público.
+LICENSES_NARROWED_TO_CC_BY = frozenset({LicenseType.PUBLIC_DOMAIN, LicenseType.CC0})
+
+
+@dataclass(frozen=True)
+class VideoLicenseDecision:
+    allowed: bool
+    license_type: LicenseType
+    reason: DenialReason | None = None
+
+
+def evaluate_video_license(
+    source_license: LicenseType,
+    platform_license: PlatformLicense | None,
+    *,
+    licensed_content: bool,
+) -> VideoLicenseDecision:
+    """Vale o mais restritivo: uma fonte CC não libera um vídeo que não declara essa licença."""
+    if source_license in DIRECT_GRANT_LICENSES:
+        return VideoLicenseDecision(allowed=True, license_type=source_license)
+    if platform_license is not PlatformLicense.CREATIVE_COMMONS:
+        return VideoLicenseDecision(
+            allowed=False,
+            license_type=LicenseType.STANDARD_COPYRIGHT,
+            reason=DenialReason.VIDEO_LICENSE_MISMATCH,
+        )
+    if licensed_content:
+        return VideoLicenseDecision(
+            allowed=False,
+            license_type=source_license,
+            reason=DenialReason.VIDEO_CLAIMED_BY_PARTNER,
+        )
+    if source_license in LICENSES_NARROWED_TO_CC_BY:
+        return VideoLicenseDecision(allowed=True, license_type=LicenseType.CC_BY)
+    return VideoLicenseDecision(allowed=True, license_type=source_license)
