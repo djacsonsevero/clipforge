@@ -1,5 +1,6 @@
 from clipforge_core.models.audit import AuditEvent
 from clipforge_core.models.job import ProcessingJob, ProcessingLog
+from clipforge_core.models.media import Transcript, TranscriptSegment, VideoAsset
 from clipforge_core.models.quota import ApiQuotaUsage
 from clipforge_core.models.setting import Setting
 from clipforge_core.models.source import Source, SourcePermission
@@ -15,6 +16,9 @@ __all__ = [
     "Source",
     "SourcePermission",
     "SourceVideo",
+    "Transcript",
+    "TranscriptSegment",
     "User",
     "UserSession",
+    "VideoAsset",
 ]

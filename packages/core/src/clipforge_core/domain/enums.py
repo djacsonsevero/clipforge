@@ -75,3 +75,15 @@ class JobStatus(StrEnum):
     SUCCEEDED = "SUCCEEDED"
     FAILED = "FAILED"
     SKIPPED = "SKIPPED"
+
+
+class AssetKind(StrEnum):
+    ORIGINAL = "original"
+    AUDIO = "audio"
+
+
+class AcquisitionMethod(StrEnum):
+    MANUAL_UPLOAD = "manual_upload"
+    DIRECT_URL = "direct_url"
+    # Gerado aqui a partir de outro arquivo, como o áudio extraído de um vídeo.
+    DERIVED = "derived"

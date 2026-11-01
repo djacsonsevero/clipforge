@@ -27,6 +27,14 @@ class Settings(BaseSettings):
     youtube_quota_discovery_budget: int = Field(default=8000, ge=1, le=10000)
     discovery_max_videos_per_poll: int = Field(default=200, ge=1, le=5000)
 
+    # Abaixo deste espaço livre, novos arquivos são recusados.
+    storage_min_free_gb: int = Field(default=20, ge=0)
+    # O Nginx aceita até 50 GB; este é o limite efetivo.
+    upload_max_gb: int = Field(default=20, ge=1, le=50)
+    whisper_model: str = "medium"
+    whisper_device: Literal["cpu", "cuda", "auto"] = "cpu"
+    whisper_compute_type: str = "int8"
+
     @field_validator("youtube_api_key", mode="before")
     @classmethod
     def _empty_key_is_absent(cls, value: object) -> object:

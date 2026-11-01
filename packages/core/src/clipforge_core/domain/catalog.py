@@ -41,6 +41,10 @@ class CatalogPermanentError(CatalogError):
     """URL não suportada, canal inexistente ou chave recusada: repetir não adianta."""
 
 
+class MediaFileError(CatalogPermanentError):
+    """Arquivo inválido, sem áudio ou sem espaço para processar."""
+
+
 class QuotaExhaustedError(CatalogError):
     """Não repete: a cota só volta à meia-noite do Pacífico."""
 

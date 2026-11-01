@@ -8,15 +8,23 @@ from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from clipforge_core.domain.enums import JobStatus
-from clipforge_core.models import ProcessingJob, ProcessingLog
-from clipforge_core.queue import celery_app
+from clipforge_core.domain.enums import JobStatus, VideoStatus
+from clipforge_core.models import ProcessingJob, ProcessingLog, SourceVideo
+from clipforge_core.queue import QueueName, celery_app
 from clipforge_core.services.errors import NotFoundError
 
 ACTIVE_STATUSES = (JobStatus.QUEUED.value, JobStatus.RUNNING.value, JobStatus.RETRYING.value)
 WAITING_STATUSES = (JobStatus.QUEUED.value, JobStatus.RETRYING.value)
+FAILABLE_STATUSES = (
+    VideoStatus.DOWNLOADING.value,
+    VideoStatus.DOWNLOADED.value,
+    VideoStatus.TRANSCRIBING.value,
+    VideoStatus.ANALYZING.value,
+)
 # Sem worker por este tempo, a mensagem provavelmente se perdeu.
 STALE_WAITING = timedelta(hours=1)
+# A fila de mídia atende um job por vez, e uma transcrição pode levar horas.
+STALE_WAITING_MEDIA = timedelta(hours=24)
 STALE_RUNNING_MARGIN = timedelta(minutes=2)
 
 
@@ -30,6 +38,7 @@ def create_job(
     max_attempts: int,
     entity_type: str | None = None,
     entity_id: str | None = None,
+    payload: dict[str, Any] | None = None,
 ) -> ProcessingJob | None:
     """Devolve None se a chave já foi usada: o mesmo trabalho não entra duas vezes."""
     job_id = session.execute(
@@ -44,6 +53,7 @@ def create_job(
             max_attempts=max_attempts,
             entity_type=entity_type,
             entity_id=entity_id,
+            payload=payload,
         )
         .on_conflict_do_nothing(index_elements=["idempotency_key"])
         .returning(ProcessingJob.id)
@@ -129,6 +139,16 @@ def fail_job(session: Session, job: ProcessingJob, error_type: str, message: str
         job, JobStatus.FAILED, now=datetime.now(UTC), error_type=error_type, error_message=message
     )
     log_job(session, job, "ERROR", message, {"error_type": error_type})
+    # Sem isto, o vídeo ficaria preso em um estado de "em andamento" que nunca termina.
+    if job.entity_type == "video" and job.entity_id:
+        session.execute(
+            update(SourceVideo)
+            .where(
+                SourceVideo.id == uuid.UUID(job.entity_id),
+                SourceVideo.processing_status.in_(FAILABLE_STATUSES),
+            )
+            .values(processing_status=VideoStatus.FAILED.value)
+        )
 
 
 def mark_retrying(session: Session, job: ProcessingJob, error_type: str, message: str) -> None:
@@ -159,7 +179,8 @@ def reap_stale_jobs(session: Session, *, now: datetime) -> int:
             deadline = job.started_at + timedelta(seconds=job.timeout_seconds)
             stale = now > deadline + STALE_RUNNING_MARGIN
         else:
-            stale = now > job.updated_at + STALE_WAITING
+            limit = STALE_WAITING_MEDIA if job.queue == QueueName.MEDIA.value else STALE_WAITING
+            stale = now > job.updated_at + limit
         if stale:
             fail_job(session, job, "STALE", "O job foi interrompido e não terminou.")
             reaped += 1

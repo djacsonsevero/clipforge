@@ -86,14 +86,25 @@ def _platform_license(video: SourceVideo) -> PlatformLicense | None:
     return PlatformLicense(video.platform_license) if video.platform_license else None
 
 
+def _evaluate_license(
+    view: SourceView, platform_license: PlatformLicense | None, *, licensed_content: bool
+) -> VideoLicenseDecision:
+    """Só o YouTube declara licença por vídeo: nas demais fontes, vale o registro da fonte."""
+    assert view.permission is not None
+    source_license = LicenseType(view.permission.license_type)
+    if view.source.platform != SourcePlatform.YOUTUBE.value:
+        return VideoLicenseDecision(allowed=True, license_type=source_license)
+    return evaluate_video_license(
+        source_license, platform_license, licensed_content=licensed_content
+    )
+
+
 def decide_video(view: SourceView, video: SourceVideo) -> PermissionDecision:
     """Fonte liberada e licença do vídeo compatível; vale o mais restritivo dos dois."""
     if not view.decision.allowed or view.permission is None:
         return view.decision
-    license_decision = evaluate_video_license(
-        LicenseType(view.permission.license_type),
-        _platform_license(video),
-        licensed_content=video.licensed_content,
+    license_decision = _evaluate_license(
+        view, _platform_license(video), licensed_content=video.licensed_content
     )
     if not license_decision.allowed:
         return PermissionDecision(
@@ -165,11 +176,8 @@ def _insert_video(
     session: Session, view: SourceView, facts: VideoFacts, now: datetime
 ) -> VideoLicenseDecision | None:
     """Devolve None se o vídeo já existia: o índice único impede duplicar, mesmo em concorrência."""
-    assert view.permission is not None
-    decision = evaluate_video_license(
-        LicenseType(view.permission.license_type),
-        facts.platform_license,
-        licensed_content=facts.licensed_content,
+    decision = _evaluate_license(
+        view, facts.platform_license, licensed_content=facts.licensed_content
     )
     # Sem provider de download (ADR-0004), um vídeo autorizado fica aguardando o arquivo.
     status = (
@@ -293,6 +301,13 @@ PURGED_COLUMNS: dict[str, Any] = {
 }
 
 
+def _catalog_videos() -> Any:
+    """Vídeos de acervo não vêm de API: não há o que atualizar nem regra de retenção."""
+    return SourceVideo.source_id.in_(
+        select(Source.id).where(Source.platform == SourcePlatform.YOUTUBE.value)
+    )
+
+
 def purge_expired_metadata(session: Session, *, now: datetime) -> int:
     """Passou do limite sem atualizar: apaga os dados da API e mantém só o rastro de origem.
 
@@ -301,6 +316,7 @@ def purge_expired_metadata(session: Session, *, now: datetime) -> int:
     rows = session.execute(
         update(SourceVideo)
         .where(
+            _catalog_videos(),
             SourceVideo.metadata_refreshed_at <= _purge_cutoff(now),
             SourceVideo.metadata_purged_at.is_(None),
         )
@@ -312,6 +328,7 @@ def purge_expired_metadata(session: Session, *, now: datetime) -> int:
 
 def _videos_due_query(now: datetime) -> Any:
     return select(SourceVideo).where(
+        _catalog_videos(),
         SourceVideo.metadata_refreshed_at <= _refresh_cutoff(now),
         SourceVideo.unavailable_at.is_(None),
     )
@@ -385,10 +402,8 @@ def _apply_refresh(
         VideoStatus.REJECTED,
     }:
         return
-    decision = evaluate_video_license(
-        LicenseType(view.permission.license_type),  # type: ignore[union-attr]
-        facts.platform_license,
-        licensed_content=facts.licensed_content,
+    decision = _evaluate_license(
+        view, facts.platform_license, licensed_content=facts.licensed_content
     )
     for column, value in _permission_columns(view, decision).items():
         setattr(video, column, value)
@@ -508,6 +523,7 @@ def _refresh_is_due(session: Session, now: datetime, *, can_call_api: bool) -> b
     expired = session.scalar(
         select(SourceVideo.id)
         .where(
+            _catalog_videos(),
             SourceVideo.metadata_refreshed_at <= _purge_cutoff(now),
             SourceVideo.metadata_purged_at.is_(None),
         )

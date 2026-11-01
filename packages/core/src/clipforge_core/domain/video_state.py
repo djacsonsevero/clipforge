@@ -9,12 +9,13 @@ ALLOWED_TRANSITIONS: dict[VideoStatus, frozenset[VideoStatus]] = {
     VideoStatus.AWAITING_ASSET: frozenset({VideoStatus.DOWNLOADING, VideoStatus.REJECTED}),
     VideoStatus.REJECTED: frozenset({VideoStatus.AUTHORIZED}),
     VideoStatus.DOWNLOADING: frozenset({VideoStatus.DOWNLOADED, VideoStatus.FAILED}),
-    VideoStatus.DOWNLOADED: frozenset({VideoStatus.TRANSCRIBING}),
+    VideoStatus.DOWNLOADED: frozenset({VideoStatus.TRANSCRIBING, VideoStatus.FAILED}),
     VideoStatus.TRANSCRIBING: frozenset({VideoStatus.TRANSCRIBED, VideoStatus.FAILED}),
     VideoStatus.TRANSCRIBED: frozenset({VideoStatus.ANALYZING}),
     VideoStatus.ANALYZING: frozenset({VideoStatus.CANDIDATES_FOUND, VideoStatus.FAILED}),
     VideoStatus.CANDIDATES_FOUND: frozenset(),
-    VideoStatus.FAILED: frozenset(),
+    # Só por pedido de uma pessoa: de volta à etapa de onde dá para continuar.
+    VideoStatus.FAILED: frozenset({VideoStatus.DOWNLOADED, VideoStatus.AWAITING_ASSET}),
 }
 
 
