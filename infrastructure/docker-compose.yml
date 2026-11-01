@@ -10,6 +10,8 @@ x-python-env: &python-env
   YOUTUBE_METADATA_MAX_AGE_DAYS: ${YOUTUBE_METADATA_MAX_AGE_DAYS:-30}
   YOUTUBE_QUOTA_DISCOVERY_BUDGET: ${YOUTUBE_QUOTA_DISCOVERY_BUDGET:-8000}
   DISCOVERY_MAX_VIDEOS_PER_POLL: ${DISCOVERY_MAX_VIDEOS_PER_POLL:-200}
+  STORAGE_MIN_FREE_GB: ${STORAGE_MIN_FREE_GB:-20}
+  UPLOAD_MAX_GB: ${UPLOAD_MAX_GB:-20}
 
 services:
   postgres:
@@ -120,6 +122,33 @@ services:
       retries: 5
       start_period: 30s
 
+  # Um job por vez: a transcrição usa toda a CPU e alguns GB de memória, e não pode atrasar o
+  # agendador nem as tarefas rápidas do outro worker.
+  worker-media:
+    image: clipforge-worker:dev
+    restart: unless-stopped
+    command: ["celery", "-A", "clipforge_worker.app", "worker", "--queues", "media", "--concurrency", "1", "--hostname", "media@%h", "--loglevel", "INFO"]
+    environment:
+      <<: *python-env
+      HF_HOME: /data/models
+      WHISPER_MODEL: ${WHISPER_MODEL:-medium}
+      WHISPER_DEVICE: ${WHISPER_DEVICE:-cpu}
+      WHISPER_COMPUTE_TYPE: ${WHISPER_COMPUTE_TYPE:-int8}
+    volumes:
+      - media_data:/data/media
+      - models_data:/data/models
+    depends_on:
+      worker:
+        condition: service_started
+    # A saída é usada para links diretos e para baixar o modelo na primeira transcrição.
+    networks: [backend, egress]
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A clipforge_worker.app inspect ping --destination media@$$HOSTNAME --timeout 5"]
+      interval: 30s
+      timeout: 20s
+      retries: 5
+      start_period: 30s
+
   # Uma única instância: duas enfileirariam cada ciclo em dobro.
   beat:
     image: clipforge-worker:dev
@@ -185,6 +214,7 @@ volumes:
   postgres_data:
   redis_data:
   media_data:
+  models_data:
 
 networks:
   # Sem acesso externo: banco e Redis só são alcançáveis pelos serviços da aplicação.

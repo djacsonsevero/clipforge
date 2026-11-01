@@ -16,18 +16,21 @@ COPY --from=ghcr.io/astral-sh/uv:0.13.6 /uv /usr/local/bin/uv
 COPY --from=extra_ca . /usr/local/share/ca-certificates/
 RUN update-ca-certificates
 RUN useradd --uid 10001 --create-home --shell /usr/sbin/nologin clipforge \
-    && install -d -o clipforge -g clipforge /data/media
+    && install -d -o clipforge -g clipforge /data/media /data/models
 WORKDIR /app
 # Os manifestos vêm antes do código para manter as dependências em cache.
 COPY pyproject.toml uv.lock ./
 COPY apps/api/pyproject.toml apps/api/pyproject.toml
 COPY apps/worker/pyproject.toml apps/worker/pyproject.toml
 COPY packages/core/pyproject.toml packages/core/pyproject.toml
+COPY packages/storage/pyproject.toml packages/storage/pyproject.toml
+COPY packages/transcription/pyproject.toml packages/transcription/pyproject.toml
 COPY packages/youtube/pyproject.toml packages/youtube/pyproject.toml
 
 FROM base AS api
 RUN uv sync --frozen --no-dev --no-install-workspace --package clipforge-api
 COPY packages/core packages/core
+COPY packages/storage packages/storage
 COPY apps/api apps/api
 RUN uv sync --frozen --no-dev --package clipforge-api
 USER clipforge
@@ -40,15 +43,23 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 RUN uv sync --frozen --no-dev --no-install-workspace --package clipforge-worker
 COPY packages/core packages/core
+COPY packages/storage packages/storage
+COPY packages/transcription packages/transcription
 COPY packages/youtube packages/youtube
 COPY apps/worker apps/worker
 RUN uv sync --frozen --no-dev --package clipforge-worker
 USER clipforge
-CMD ["celery", "-A", "clipforge_worker.app", "worker", "--queues", "default,media,ai,publish", "--loglevel", "INFO"]
+CMD ["celery", "-A", "clipforge_worker.app", "worker", "--queues", "default,ai,publish", "--loglevel", "INFO"]
 
 FROM base AS test
+# Os testes de mídia usam o FFmpeg de verdade, com arquivos gerados na hora.
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
 RUN uv sync --frozen --all-packages --no-install-workspace
 COPY packages/core packages/core
+COPY packages/storage packages/storage
+COPY packages/transcription packages/transcription
 COPY packages/youtube packages/youtube
 COPY apps/api apps/api
 COPY apps/worker apps/worker
