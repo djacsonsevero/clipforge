@@ -23,9 +23,16 @@ Work = Callable[[Session, ProcessingJob], "WorkResult"]
 
 
 class WorkResult:
-    def __init__(self, result: dict[str, Any], *, skipped_reason: str | None = None) -> None:
+    def __init__(
+        self,
+        result: dict[str, Any],
+        *,
+        skipped_reason: str | None = None,
+        next_jobs: list[ProcessingJob] | None = None,
+    ) -> None:
         self.result = result
         self.skipped_reason = skipped_reason
+        self.next_jobs = next_jobs or []
 
 
 class RetryableTask(Protocol):
@@ -41,7 +48,7 @@ def retry_delay(attempt: int) -> float:
     return float(delay + random.uniform(0, delay / 4))  # noqa: S311
 
 
-def run_job(task: RetryableTask, job_id: str, work: Work) -> None:
+def run_job(task: RetryableTask, job_id: str, work: Work, *, retry_on_timeout: bool = True) -> None:
     log = logger.bind(job_id=job_id)
     with get_session_factory()() as session:
         job = jobs.claim_job(session, uuid.UUID(job_id), task.request.id)
@@ -52,6 +59,7 @@ def run_job(task: RetryableTask, job_id: str, work: Work) -> None:
             return
 
         delay: float | None = None
+        next_jobs: list[ProcessingJob] = []
         try:
             outcome = work(session, job)
         except (CatalogTransientError, SoftTimeLimitExceeded) as exc:
@@ -61,7 +69,8 @@ def run_job(task: RetryableTask, job_id: str, work: Work) -> None:
                 exc.message if isinstance(exc, CatalogError) else "O job excedeu o tempo limite."
             )
             log.warning("job_transient_error", error_type=error_type, attempt=job.attempt)
-            if job.attempt < job.max_attempts:
+            repeatable = retry_on_timeout or not isinstance(exc, SoftTimeLimitExceeded)
+            if repeatable and job.attempt < job.max_attempts:
                 jobs.mark_retrying(session, job, error_type, message)
                 delay = retry_delay(job.attempt)
             else:
@@ -80,7 +89,17 @@ def run_job(task: RetryableTask, job_id: str, work: Work) -> None:
                 jobs.skip_job(session, job, outcome.skipped_reason, outcome.result)
             else:
                 jobs.succeed_job(session, job, outcome.result)
+                next_jobs = outcome.next_jobs
         session.commit()
+
+        # Só depois do commit, senão o worker poderia receber um job que ainda não existe.
+        for next_job in next_jobs:
+            try:
+                jobs.enqueue(next_job)
+            except Exception:
+                log.exception("job_enqueue_failed", next_job_id=str(next_job.id))
+                jobs.fail_job(session, next_job, "ENQUEUE_FAILED", "Falha ao enviar para a fila.")
+                session.commit()
 
     if delay is not None:
         raise task.retry(countdown=delay, max_retries=None)

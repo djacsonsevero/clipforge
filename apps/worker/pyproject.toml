@@ -3,10 +3,18 @@ name = "clipforge-worker"
 version = "0.1.0"
 description = "Workers Celery do ClipForge"
 requires-python = ">=3.12,<3.13"
-dependencies = ["clipforge-core", "clipforge-youtube"]
+dependencies = [
+    "clipforge-core",
+    "clipforge-storage",
+    "clipforge-transcription",
+    "clipforge-youtube",
+    "httpx2>=2,<3",
+]
 
 [tool.uv.sources]
 clipforge-core = { workspace = true }
+clipforge-storage = { workspace = true }
+clipforge-transcription = { workspace = true }
 clipforge-youtube = { workspace = true }
 
 [build-system]

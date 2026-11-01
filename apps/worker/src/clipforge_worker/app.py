@@ -10,7 +10,11 @@ from clipforge_core.queue import celery_app
 DISPATCH_TASK = "discovery.dispatch"
 DISPATCH_INTERVAL_SECONDS = 60
 
-celery_app.conf.include = ["clipforge_worker.tasks.system", "clipforge_worker.tasks.discovery"]
+celery_app.conf.include = [
+    "clipforge_worker.tasks.system",
+    "clipforge_worker.tasks.discovery",
+    "clipforge_worker.tasks.media",
+]
 
 # Um único ciclo decide tudo a partir do banco. Assim, nada se perde se o agendador ou a máquina
 # ficarem desligados: o que venceu nesse período é executado no ciclo seguinte.
