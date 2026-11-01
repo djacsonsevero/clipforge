@@ -18,4 +18,6 @@
 
 Não haverá provider que baixe do YouTube. Se o YouTube conceder aprovação por escrito, ela será registrada e o provider poderá ser criado, pois a interface permite isso. Vídeos autorizados sem arquivo ficam em `AWAITING_ASSET`.
 
+**Implementados até agora (Fase 4):** `manual_upload` e `direct_url`. Os demais entram quando houver um parceiro ou acervo real para testá-los. Um link do YouTube informado em `direct_url` é sempre recusado.
+
 **Consequências.** O conteúdo próprio exige enviar os originais, em vez de buscá-los no canal. Vídeos CC encontrados no YouTube entram como referência, mas o arquivo precisa vir de outra origem. **A meta de 10 vídeos por semana passa a depender de acervo próprio e de parceiros que forneçam arquivos**: é a maior limitação operacional do produto e por isso aparece no painel. Em troca, o rastro de origem fica mais forte, pois cada `video_asset` guarda o método, a origem e o hash do arquivo.

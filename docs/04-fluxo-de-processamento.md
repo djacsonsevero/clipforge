@@ -20,8 +20,11 @@ stateDiagram-v2
     TRANSCRIBED --> ANALYZING
     ANALYZING --> CANDIDATES_FOUND
     DOWNLOADING --> FAILED
+    DOWNLOADED --> FAILED
     TRANSCRIBING --> FAILED
     ANALYZING --> FAILED
+    FAILED --> DOWNLOADED: nova tentativa, com arquivo
+    FAILED --> AWAITING_ASSET: nova tentativa, sem arquivo
 ```
 
 `AWAITING_ASSET` não constava da lista original; é necessário por causa da restrição E1 ([ADR-0004](adr/0004-aquisicao-de-arquivos.md)).
@@ -51,9 +54,9 @@ stateDiagram-v2
 |---|-----|------|-----------------|--------------|------------|
 | 1 | `discovery.discover_source` | default | fonte autorizada → `source_videos` | 5 min | 3 |
 | — | `discovery.refresh_metadata` | default | metadados com mais de 25 dias → atualizados ou expurgados | 10 min | 3 |
-| 2 | `download_asset` | media | **portão** → `video_assets` com SHA-256 | 2 h | 3 |
-| 3 | `extract_audio` | media | vídeo → WAV 16 kHz mono | 15 min | 2 |
-| 4 | `transcribe` | media | áudio → segmentos e palavras | 4 h | 2 |
+| 2 | `media.download_asset` | media | **portão** + link direto → `video_assets` com SHA-256. O envio manual faz o mesmo pela API, sem job | 2 h | 3 |
+| 3 | `media.extract_audio` | media | **portão** + vídeo → validação do arquivo e WAV 16 kHz mono | 15 min | 2 |
+| 4 | `media.transcribe` | media | **portão** + áudio → segmentos e palavras; **portão** de novo antes de gravar | 4 h | 2, mas estourar o tempo não repete |
 | 5 | `analyze_content` | ai | transcrição → blocos temáticos, score final de relevância | 15 min | 3 |
 | 6 | `generate_candidates` | ai | blocos → `clip_candidates` validados | 15 min | 3 |
 | 7 | `render_clip` | media | **portão** → MP4 1080×1920 | 30 min | 2 |
@@ -67,6 +70,8 @@ stateDiagram-v2
 Todo job grava uma linha em `processing_jobs` com status, tentativa, prioridade, erro, duração e custo. Retries usam espera exponencial com variação aleatória. Erros permanentes (permissão negada, arquivo corrompido) não são repetidos.
 
 **Todo job é idempotente.** A `idempotency_key` (por exemplo, `render_clip:<clip_id>:<versão>`) impede o trabalho duplicado, e isso é o que torna seguro repetir um job depois de uma queda. Uma mensagem reentregue não executa o job de novo, e um job que não terminou (como o de um worker que morreu) é encerrado como `STALE` pelo ciclo seguinte do agendador.
+
+**Arquivos não confiáveis.** O FFmpeg só abre formatos de arquivo único e só lê do disco, o que recusa playlists disfarçadas de vídeo. Um link direto precisa apontar para um IP público a cada redirecionamento, e links do YouTube são recusados.
 
 **Agendamento.** O Beat dispara `discovery.dispatch` a cada minuto. Esse ciclo encerra jobs travados e cria os jobs vencidos a partir do banco, sem chamar APIs externas.
 

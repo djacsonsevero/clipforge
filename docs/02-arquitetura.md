@@ -82,17 +82,17 @@ ClipForge/
 | Fila | Tarefas | Concorrência | Motivo |
 |------|---------|--------------|--------|
 | `default` | `discovery.*`, `generate_metadata`, `quality_check`, `collect_analytics` | 4 | Rápidas, limitadas por I/O. |
-| `media` | `download_asset`, `extract_audio`, `transcribe`, `render_clip`, `generate_caption`, `generate_thumbnail` | 1–2 | Usam CPU intensamente. |
+| `media` | `media.*`, `render_clip`, `generate_caption`, `generate_thumbnail` | 1 | Usam CPU intensamente. |
 | `ai` | `analyze_content`, `generate_candidates` | 2 | Dependem do orçamento e têm limite de taxa do fornecedor. |
 | `publish` | `publish_video` | 1 | Serial, para evitar duplicidade de upload e respeitar a cota. |
 
-Na Fase 1 um único worker atende às quatro filas. Separá-las em serviços próprios muda apenas o Compose, não o código.
+O serviço `worker` atende `default`, `ai` e `publish`. O `worker-media` atende só `media`, com um job por vez: a transcrição usa toda a CPU e alguns GB de memória, e não pode atrasar o agendador. O modelo é carregado a cada job, para a memória voltar ao sistema ao terminar.
 
 Com Redis como broker e `acks_late`, uma tarefa mais longa que o `visibility_timeout` seria entregue de novo e rodaria duas vezes. Por isso o `visibility_timeout` (5 h) é sempre maior que o limite máximo de uma tarefa (4 h), e um teste garante essa relação.
 
 ## 2.6 Segurança
 
-- **Na borda:** apenas o Nginx publica porta, e só em `127.0.0.1` por padrão. PostgreSQL e Redis ficam em rede interna, sem porta publicada. Redis exige senha. O worker é o único serviço da aplicação em uma rede com saída própria (`egress`), e o único que recebe a chave do YouTube.
+- **Na borda:** apenas o Nginx publica porta, e só em `127.0.0.1` por padrão. PostgreSQL e Redis ficam em rede interna, sem porta publicada. Redis exige senha. Só `worker` e `worker-media` têm saída para a internet (rede `egress`), e só o `worker` recebe a chave do YouTube.
 - **Segredos:** somente em variáveis de ambiente, nunca em código ou no git. Tipados como `SecretStr` para não aparecerem em logs. Tokens OAuth do YouTube ficam cifrados no banco (Fernet com chave fora do banco, Fase 11).
 - **Contêineres:** processos sem root.
 - **Aplicação:** sessão revogável em cookie `HttpOnly`/`SameSite`, CSRF, senhas com Argon2id, limite de login por IP e por conta, Content-Security-Policy no painel, auditoria somente de inserção ([ADR-0006](adr/0006-sessoes-e-status-de-permissao.md)).

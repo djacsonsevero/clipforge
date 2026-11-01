@@ -7,8 +7,8 @@ Cada fase termina com testes passando, integração validada, documentação atu
 | **1. Infraestrutura** | Docker, PostgreSQL, Redis, FastAPI, Celery, Next.js, Nginx, Alembic, logs, testes | Pilha sobe com um comando; uma tarefa vai da API ao worker e volta; painel exibe o status real | **Concluída** |
 | **2. Fontes** | Autenticação, papéis, CSRF, auditoria; CRUD de fontes; `source_permissions`; portão de permissão; painel "Fontes" | Teste comprova que fonte não autorizada nunca avança; alterações ficam auditadas | **Concluída** |
 | **3. Discovery** | `source_videos`, `processing_jobs`, Celery Beat, adaptador de YouTube (metadados), deduplicação, pré-score, atualização de 30 dias, estado `AWAITING_ASSET` | Fonte real gera vídeos sem duplicar; cota monitorada | **Concluída** |
-| **4. Transcrição** | `packages/storage`, envio manual e `direct_url`, `extract_audio`, faster-whisper, segmentos com palavras, painel de armazenamento | Vídeo enviado vira transcrição com timestamps por palavra | Próxima |
-| **5. IA de seleção** | `packages/ai`, `packages/content`, candidatos validados, score híbrido, filtros de conteúdo, classificação de alegações, controle de custos | Conjunto de vídeos de referência gera candidatos revisados; citação alterada é sempre descartada; limite de custo pausa o trabalho | |
+| **4. Transcrição** | `packages/storage`, envio manual e `direct_url`, `extract_audio`, faster-whisper, segmentos com palavras, painel de armazenamento. Retenção de originais e anexo de comprovante ficaram para a Fase 10, quando houver cortes e revisão | Vídeo enviado vira transcrição com timestamps por palavra | **Concluída** |
+| **5. IA de seleção** | `packages/ai`, `packages/content`, candidatos validados, score híbrido, filtros de conteúdo, classificação de alegações, controle de custos | Conjunto de vídeos de referência gera candidatos revisados; citação alterada é sempre descartada; limite de custo pausa o trabalho | Próxima |
 | **6. Editor** | `packages/video`, reenquadramento, presets, branding, normalização | Corte renderizado em 1080×1920 com áudio em -14 LUFS | |
 | **7. Legendas** | SRT, VTT, ASS, destaque de palavras, quebra de linha, configuração de estilo | Legenda embutida sincronizada, conferida no QC | |
 | **8. Thumbnail** | Templates A–E, conceito por IA, composição | Thumbnail válida para cada corte | |
@@ -16,7 +16,7 @@ Cada fase termina com testes passando, integração validada, documentação atu
 | **10. Dashboard e Revisão** | Cards, tela de Revisão (aprovar, editar, rejeitar, regenerar), logs de jobs, custos | Corte percorre do candidato à aprovação pelo painel | |
 | **11. YouTube** | OAuth, tokens cifrados, upload, agendamento, playlist, calendário, `AUTO_MODE`/`AUTO_PUBLISH` | Upload real validado (restrição E5); repetir o job não duplica; permissão expirada bloqueia | |
 | **12. Analytics** | Coleta diária, `CONTENT_SCORE`, relatórios por tema, duração, hook e horário | Histórico coletado e relatórios explicáveis | |
-| **13. Otimização** | Uso das métricas nos scores, workers separados, S3, GPU opcional | Meta de 10 vídeos/semana sustentada por 4 semanas | |
+| **13. Otimização** | Uso das métricas nos scores, S3, GPU opcional | Meta de 10 vídeos/semana sustentada por 4 semanas | |
 
 ## Marco de produto
 

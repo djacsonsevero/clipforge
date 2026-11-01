@@ -1,6 +1,6 @@
 # 3. Modelo de dados
 
-Proposta completa. As tabelas são criadas por migrações do Alembic na fase em que passam a ser usadas. Já existem: `settings`, `users`, `user_sessions`, `audit_events`, `sources`, `source_permissions`, `source_videos`, `processing_jobs`, `processing_logs` e `api_quota_usage`.
+Proposta completa. As tabelas são criadas por migrações do Alembic na fase em que passam a ser usadas. Já existem: `settings`, `users`, `user_sessions`, `audit_events`, `sources`, `source_permissions`, `source_videos`, `processing_jobs`, `processing_logs`, `api_quota_usage`, `video_assets`, `transcripts` e `transcript_segments`.
 
 **Convenções:** chave primária UUID (`id`), exceto em tabelas somente de inserção, que usam `bigint` para preservar a ordem de gravação; `created_at` e `updated_at` em `timestamptz` UTC, enums como `text` com `CHECK` (mais fáceis de migrar que enums nativos), JSONB só para dados de formato variável, valores monetários em `numeric(12,6)` USD.
 
@@ -44,7 +44,7 @@ erDiagram
 | Tabela | Campos principais |
 |--------|-------------------|
 | `sources` | `name`, `url`, `platform`, `channel_name`, `category`, `language`, `poll_interval_minutes`, `notes`, `last_polled_at`, `archived_at`, `created_by`. URL única entre as fontes ativas |
-| `source_permissions` | `source_id`, `status` (`PENDING`/`AUTHORIZED`/`REJECTED`/`EXPIRED`/`UNKNOWN`), `license_type`, `permission_reference`, `granted_by`, `valid_from`, `valid_until`, `allows_commercial_use`, `allows_derivatives`, `requires_attribution`, `share_alike_accepted`, `notes`, `recorded_by`; na Fase 4, `evidence_key` para anexar o comprovante — **somente inserção**: revogar é inserir uma nova linha, preservando o histórico |
+| `source_permissions` | `source_id`, `status` (`PENDING`/`AUTHORIZED`/`REJECTED`/`EXPIRED`/`UNKNOWN`), `license_type`, `permission_reference`, `granted_by`, `valid_from`, `valid_until`, `allows_commercial_use`, `allows_derivatives`, `requires_attribution`, `share_alike_accepted`, `notes`, `recorded_by`; na Fase 10, `evidence_key` para anexar o comprovante — **somente inserção**: revogar é inserir uma nova linha, preservando o histórico |
 
 O status de uma fonte não é guardado: vem sempre da permissão mais recente, e autorização vencida conta como `EXPIRED` ([ADR-0006](adr/0006-sessoes-e-status-de-permissao.md)).
 
@@ -53,13 +53,13 @@ O status de uma fonte não é guardado: vem sempre da permissão mais recente, e
 | Tabela | Campos principais |
 |--------|-------------------|
 | `source_videos` | `source_id`, `source_url`, `source_channel`, `source_channel_id`, `source_video_id`, `title`, `description`, `published_at`, `duration_seconds`, `platform_license`, `licensed_content`, `permission_status`, `license_type`, `permission_reference`, `permission_id`, `processing_status`, `rejection_reason`, `relevance_score`, `relevance_breakdown`, `metadata_refreshed_at`, `metadata_purged_at`, `unavailable_at`. **`UNIQUE (source_id, source_video_id)`** garante a não duplicação. As colunas de permissão registram a última avaliação; o uso é sempre decidido por `check_video_usage` |
-| `video_assets` | `source_video_id`, `kind` (`original`/`audio`/`proxy`), `acquisition_method` (`manual_upload`/`direct_url`/`partner_drop`/`internet_archive`/`wikimedia_commons`), `acquired_from`, `storage_key`, `sha256`, `size_bytes`, `codec`, `width`, `height`, `duration_seconds`, `expires_at` |
+| `video_assets` | `source_video_id`, `kind` (`original`/`audio`), `acquisition_method` (`manual_upload`/`direct_url`/`derived`; `partner_drop` e os acervos entram quando implementados), `acquired_from`, `acquired_by`, `storage_key`, `sha256`, `size_bytes`, `codec`, `width`, `height`, `duration_seconds`, `expires_at`. Um arquivo de cada tipo por vídeo; o mesmo original não entra em dois vídeos (`sha256` único) |
 
 ### Transcrição
 
 | Tabela | Campos principais |
 |--------|-------------------|
-| `transcripts` | `source_video_id`, `engine`, `model`, `language`, `is_active`, `avg_confidence`, `cost_usd` |
+| `transcripts` | `source_video_id`, `engine`, `model`, `language`, `is_active` (no máximo uma ativa por vídeo), `avg_confidence`, `processing_seconds`, `cost_usd` |
 | `transcript_segments` | `transcript_id`, `seq`, `start_ms`, `end_ms`, `text`, `confidence`, `speaker`, `words` (JSONB com timestamps por palavra). Índice em `(transcript_id, start_ms)` |
 
 ### Cortes
@@ -87,7 +87,7 @@ O status de uma fonte não é guardado: vem sempre da permissão mais recente, e
 | Tabela | Campos principais |
 |--------|-------------------|
 | `analytics` | `publication_id`, `collected_for` (data), `views`, `likes`, `comments`, `shares`, `average_view_duration_seconds`, `retention_curve`, `ctr` (nulo se indisponível). `UNIQUE (publication_id, collected_for)` |
-| `processing_jobs` | `job_type`, `entity_type`, `entity_id`, `celery_task_id`, `queue`, `status`, `priority`, `attempt`, `max_attempts`, `timeout_seconds`, `error_type`, `error_message`, `result`, `started_at`, `finished_at`, `duration_ms`, `cost_usd`, `idempotency_key` (único) |
+| `processing_jobs` | `job_type`, `entity_type`, `entity_id`, `celery_task_id`, `queue`, `status`, `priority`, `attempt`, `max_attempts`, `timeout_seconds`, `error_type`, `error_message`, `payload`, `result`, `started_at`, `finished_at`, `duration_ms`, `cost_usd`, `idempotency_key` (único) |
 | `processing_logs` | `job_id`, `level`, `message`, `context`, `logged_at` |
 | `api_quota_usage` *(adicionada)* | `provider`, `usage_date`, `units`, `calls`, `exhausted_at`. Chave primária `(provider, usage_date)`, no dia do fornecedor |
 | `llm_calls` *(adicionada)* | `provider`, `model`, `purpose`, `prompt_hash`, `input_tokens`, `output_tokens`, `cost_usd`, `job_id` — base do controle de custos e do cache |

@@ -2,7 +2,7 @@
 
 Plataforma que automatiza a produção de vídeos curtos para o YouTube a partir de conteúdo **cuja utilização está autorizada**, com origem rastreada, controle de qualidade e revisão humana por padrão. Meta operacional: cerca de 10 vídeos por semana.
 
-**Estado atual:** Fases 1 a 3 de 13 concluídas. Já há login, papéis, auditoria, cadastro de fontes, portão de permissão e descoberta automática de vídeos do YouTube (só metadados); ainda não há processamento de vídeo. Veja o [roadmap](docs/06-roadmap.md).
+**Estado atual:** Fases 1 a 4 de 13 concluídas. Já há login, papéis, auditoria, cadastro de fontes, portão de permissão, descoberta automática de vídeos do YouTube (só metadados), recebimento de arquivos e transcrição com tempo por palavra; ainda não há seleção de cortes nem edição. Veja o [roadmap](docs/06-roadmap.md).
 
 ## Início rápido
 

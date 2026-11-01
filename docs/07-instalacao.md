@@ -33,6 +33,12 @@ Para a descoberta de vídeos, crie um projeto no [Google Cloud](https://console.
 
 Toda fonte precisa ser autorizada em **Fontes** antes de ser consultada. URLs aceitas: canal (`youtube.com/@nome`, `youtube.com/channel/UC...`, `youtube.com/user/nome`) e vídeo (`youtube.com/watch?v=...`, `youtu.be/...`).
 
+## Enviar arquivos e transcrever
+
+Em uma fonte do YouTube, os vídeos vêm da descoberta. Em um acervo, abra a fonte autorizada e use **Adicionar vídeo**. Na página do vídeo, envie o arquivo ou informe um link direto. O YouTube não permite baixar vídeos, nem com licença Creative Commons, então o arquivo precisa vir do titular ou de um acervo que permita o download.
+
+A primeira transcrição baixa o modelo do Whisper (cerca de 1,5 GB no `medium`). Ela fica guardada no volume `models_data`. Na CPU, um job ocupa toda a máquina enquanto roda.
+
 ## Antivírus ou proxy que inspeciona HTTPS
 
 Se o build falhar com `invalid peer certificate: UnknownIssuer` ou erro parecido, algo na máquina está interceptando o HTTPS com uma CA que os contêineres não conhecem. É comum com o Avast. **Não desligue a verificação de TLS.** Exporte a CA pública em formato PEM, com extensão `.crt`, para `infrastructure/docker/extra-ca/`. Essa pasta fica fora do git e é opcional.
@@ -93,6 +99,8 @@ docker compose run --rm --no-deps --user root -v "$(pwd)/packages/core/src/clipf
 | Administrador não foi criado | Já existia usuário no banco, ou a senha tem menos de 12 caracteres | `docker compose logs api` e procure `initial_admin`. |
 | "Muitas tentativas" no login | Limite por IP ou por conta | Aguarde até 15 minutos. |
 | "Worker: Fora do ar" no painel | Worker parado ou reiniciando | `docker compose logs worker`. |
+| Vídeo parado em "Na fila" | `worker-media` parado, ou outro job em andamento | `docker compose logs worker-media`; a fila atende um job por vez. |
+| Transcrição falhou com "Interrompido" | O processo morreu, geralmente por falta de memória | Aumentar a memória do Docker ou usar um `WHISPER_MODEL` menor, e usar **Tentar de novo**. |
 | "Agendador: Fora do ar" no painel | Beat ou worker parado; o ciclo roda a cada minuto | `docker compose logs beat worker`. |
 | "Sem chave da API" em Vídeos | `YOUTUBE_API_KEY` vazia | Preencher no `.env` e rodar `docker compose up -d worker`. |
 | "O YouTube recusou a chave" em Jobs | Chave errada, ou API não ativada no projeto | Revisar a chave no Google Cloud. |
