@@ -6,8 +6,8 @@ Cada fase termina com testes passando, integração validada, documentação atu
 |------|---------|-------------------|--------|
 | **1. Infraestrutura** | Docker, PostgreSQL, Redis, FastAPI, Celery, Next.js, Nginx, Alembic, logs, testes | Pilha sobe com um comando; uma tarefa vai da API ao worker e volta; painel exibe o status real | **Concluída** |
 | **2. Fontes** | Autenticação, papéis, CSRF, auditoria; CRUD de fontes; `source_permissions`; portão de permissão; painel "Fontes" | Teste comprova que fonte não autorizada nunca avança; alterações ficam auditadas | **Concluída** |
-| **3. Discovery** | `source_videos`, `processing_jobs`, Celery Beat, adaptador de YouTube (metadados), deduplicação, pré-score, atualização de 30 dias, estado `AWAITING_ASSET` | Fonte real gera vídeos sem duplicar; cota monitorada | Próxima |
-| **4. Transcrição** | `packages/storage`, envio manual e `direct_url`, `extract_audio`, faster-whisper, segmentos com palavras, painel de armazenamento | Vídeo enviado vira transcrição com timestamps por palavra | |
+| **3. Discovery** | `source_videos`, `processing_jobs`, Celery Beat, adaptador de YouTube (metadados), deduplicação, pré-score, atualização de 30 dias, estado `AWAITING_ASSET` | Fonte real gera vídeos sem duplicar; cota monitorada | **Concluída** |
+| **4. Transcrição** | `packages/storage`, envio manual e `direct_url`, `extract_audio`, faster-whisper, segmentos com palavras, painel de armazenamento | Vídeo enviado vira transcrição com timestamps por palavra | Próxima |
 | **5. IA de seleção** | `packages/ai`, `packages/content`, candidatos validados, score híbrido, filtros de conteúdo, classificação de alegações, controle de custos | Conjunto de vídeos de referência gera candidatos revisados; citação alterada é sempre descartada; limite de custo pausa o trabalho | |
 | **6. Editor** | `packages/video`, reenquadramento, presets, branding, normalização | Corte renderizado em 1080×1920 com áudio em -14 LUFS | |
 | **7. Legendas** | SRT, VTT, ASS, destaque de palavras, quebra de linha, configuração de estilo | Legenda embutida sincronizada, conferida no QC | |
@@ -28,4 +28,4 @@ São decisões do responsável pelo canal, das quais a meta de 10 vídeos/semana
 
 1. **Fonte de arquivos:** garantir acervo próprio ou parceiros que enviem os arquivos, pois o YouTube não permite baixá-los ([ADR-0004](adr/0004-aquisicao-de-arquivos.md)).
 2. **Monetização:** definir que contribuição própria os cortes terão, por causa da política de conteúdo reutilizado (risco E3).
-3. **Projeto no Google Cloud:** criar antes da Fase 3 e, se a restrição E5 se confirmar, passar pela auditoria antes da Fase 11.
+3. **Projeto no Google Cloud:** criado, e a chave já atende a descoberta. Se a restrição E5 se confirmar, passar pela auditoria antes da Fase 11.

@@ -1,6 +1,6 @@
 # 3. Modelo de dados
 
-Proposta completa. As tabelas são criadas por migrações do Alembic na fase em que passam a ser usadas. Já existem: `settings`, `users`, `user_sessions`, `audit_events`, `sources` e `source_permissions`.
+Proposta completa. As tabelas são criadas por migrações do Alembic na fase em que passam a ser usadas. Já existem: `settings`, `users`, `user_sessions`, `audit_events`, `sources`, `source_permissions`, `source_videos`, `processing_jobs`, `processing_logs` e `api_quota_usage`.
 
 **Convenções:** chave primária UUID (`id`), exceto em tabelas somente de inserção, que usam `bigint` para preservar a ordem de gravação; `created_at` e `updated_at` em `timestamptz` UTC, enums como `text` com `CHECK` (mais fáceis de migrar que enums nativos), JSONB só para dados de formato variável, valores monetários em `numeric(12,6)` USD.
 
@@ -52,7 +52,7 @@ O status de uma fonte não é guardado: vem sempre da permissão mais recente, e
 
 | Tabela | Campos principais |
 |--------|-------------------|
-| `source_videos` | `source_id`, `source_url`, `source_channel`, `source_video_id`, `title`, `published_at`, `duration_seconds`, `permission_status`, `license_type`, `permission_reference`, `permission_id`, `processing_status`, `relevance_score`, `relevance_breakdown`, `metadata_refreshed_at`. **`UNIQUE (source_id, source_video_id)`** garante a não duplicação |
+| `source_videos` | `source_id`, `source_url`, `source_channel`, `source_channel_id`, `source_video_id`, `title`, `description`, `published_at`, `duration_seconds`, `platform_license`, `licensed_content`, `permission_status`, `license_type`, `permission_reference`, `permission_id`, `processing_status`, `rejection_reason`, `relevance_score`, `relevance_breakdown`, `metadata_refreshed_at`, `metadata_purged_at`, `unavailable_at`. **`UNIQUE (source_id, source_video_id)`** garante a não duplicação. As colunas de permissão registram a última avaliação; o uso é sempre decidido por `check_video_usage` |
 | `video_assets` | `source_video_id`, `kind` (`original`/`audio`/`proxy`), `acquisition_method` (`manual_upload`/`direct_url`/`partner_drop`/`internet_archive`/`wikimedia_commons`), `acquired_from`, `storage_key`, `sha256`, `size_bytes`, `codec`, `width`, `height`, `duration_seconds`, `expires_at` |
 
 ### Transcrição
@@ -87,8 +87,9 @@ O status de uma fonte não é guardado: vem sempre da permissão mais recente, e
 | Tabela | Campos principais |
 |--------|-------------------|
 | `analytics` | `publication_id`, `collected_for` (data), `views`, `likes`, `comments`, `shares`, `average_view_duration_seconds`, `retention_curve`, `ctr` (nulo se indisponível). `UNIQUE (publication_id, collected_for)` |
-| `processing_jobs` | `job_type`, `entity_type`, `entity_id`, `celery_task_id`, `queue`, `status`, `priority`, `attempt`, `max_attempts`, `timeout_seconds`, `error_type`, `error_message`, `started_at`, `finished_at`, `duration_ms`, `cost_usd`, `idempotency_key` (único) |
+| `processing_jobs` | `job_type`, `entity_type`, `entity_id`, `celery_task_id`, `queue`, `status`, `priority`, `attempt`, `max_attempts`, `timeout_seconds`, `error_type`, `error_message`, `result`, `started_at`, `finished_at`, `duration_ms`, `cost_usd`, `idempotency_key` (único) |
 | `processing_logs` | `job_id`, `level`, `message`, `context`, `logged_at` |
+| `api_quota_usage` *(adicionada)* | `provider`, `usage_date`, `units`, `calls`, `exhausted_at`. Chave primária `(provider, usage_date)`, no dia do fornecedor |
 | `llm_calls` *(adicionada)* | `provider`, `model`, `purpose`, `prompt_hash`, `input_tokens`, `output_tokens`, `cost_usd`, `job_id` — base do controle de custos e do cache |
 
 ## 3.3 Regras garantidas no banco
@@ -113,3 +114,5 @@ Implementado em [permissions.py](../packages/core/src/clipforge_core/domain/perm
 6. a obrigação de compartilhar pela mesma licença foi aceita, quando houver.
 
 Vale sempre o mais restritivo entre a licença e o registro, e a ausência de registro equivale a não autorizado. Até a Fase 11 não há cadastro de canais, então o canal é tratado como monetizado: fontes CC BY-NC ficam bloqueadas.
+
+Para um vídeo, `check_video_usage`, de [services/discovery.py](../packages/core/src/clipforge_core/services/discovery.py), soma a isso a licença declarada na plataforma ([ADR-0007](adr/0007-regras-da-descoberta.md)).

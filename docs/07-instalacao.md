@@ -27,6 +27,12 @@ As migrações rodam sozinhas antes da API e do worker. Abra <http://127.0.0.1:8
 | <http://127.0.0.1:8080/api/health/ready> | Prontidão: `200` ou `503` |
 | <http://127.0.0.1:8080/api/v1/system/status> | Estado de cada componente (exige login) |
 
+## Chave do YouTube
+
+Para a descoberta de vídeos, crie um projeto no [Google Cloud](https://console.cloud.google.com/), ative a **YouTube Data API v3**, gere uma chave de API e restrinja-a a essa API. Coloque-a no `.env` como `YOUTUBE_API_KEY` e aplique com `docker compose up -d worker`. A chave só lê metadados públicos e nunca é usada para baixar vídeos.
+
+Toda fonte precisa ser autorizada em **Fontes** antes de ser consultada. URLs aceitas: canal (`youtube.com/@nome`, `youtube.com/channel/UC...`, `youtube.com/user/nome`) e vídeo (`youtube.com/watch?v=...`, `youtu.be/...`).
+
 ## Antivírus ou proxy que inspeciona HTTPS
 
 Se o build falhar com `invalid peer certificate: UnknownIssuer` ou erro parecido, algo na máquina está interceptando o HTTPS com uma CA que os contêineres não conhecem. É comum com o Avast. **Não desligue a verificação de TLS.** Exporte a CA pública em formato PEM, com extensão `.crt`, para `infrastructure/docker/extra-ca/`. Essa pasta fica fora do git e é opcional.
@@ -87,4 +93,8 @@ docker compose run --rm --no-deps --user root -v "$(pwd)/packages/core/src/clipf
 | Administrador não foi criado | Já existia usuário no banco, ou a senha tem menos de 12 caracteres | `docker compose logs api` e procure `initial_admin`. |
 | "Muitas tentativas" no login | Limite por IP ou por conta | Aguarde até 15 minutos. |
 | "Worker: Fora do ar" no painel | Worker parado ou reiniciando | `docker compose logs worker`. |
+| "Agendador: Fora do ar" no painel | Beat ou worker parado; o ciclo roda a cada minuto | `docker compose logs beat worker`. |
+| "Sem chave da API" em Vídeos | `YOUTUBE_API_KEY` vazia | Preencher no `.env` e rodar `docker compose up -d worker`. |
+| "O YouTube recusou a chave" em Jobs | Chave errada, ou API não ativada no projeto | Revisar a chave no Google Cloud. |
+| Todos os vídeos de uma fonte CC rejeitados | Os vídeos não têm o selo Creative Commons no YouTube | É o comportamento esperado. Ver [ADR-0007](adr/0007-regras-da-descoberta.md). |
 | "Migrações: Fora do ar" no painel | Banco desatualizado em relação ao código | `docker compose up -d --build --wait`. |

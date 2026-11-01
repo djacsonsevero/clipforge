@@ -2,7 +2,7 @@
 
 Segredos ficam apenas no `.env` (fora do git). O [.env.example](../.env.example) contém somente as variáveis já em uso; as demais entram nele na fase indicada.
 
-## Em uso (Fase 1)
+## Em uso
 
 | Variável | Padrão | Descrição |
 |----------|--------|-----------|
@@ -19,15 +19,16 @@ Segredos ficam apenas no `.env` (fora do git). O [.env.example](../.env.example)
 | `WORKER_CONCURRENCY` | `2` | Processos do worker. |
 | `SESSION_TTL_HOURS` | `12` | Duração da sessão. |
 | `ADMIN_EMAIL`, `ADMIN_INITIAL_PASSWORD` | vazias | Criam o primeiro administrador, se o banco não tiver usuários. Troque a senha ao entrar e remova-a do `.env`. Só a API recebe estas variáveis. |
+| `YOUTUBE_API_KEY` | vazia | Só metadados. Só o worker recebe. Vazia, a descoberta fica parada e o painel avisa. |
+| `YOUTUBE_METADATA_MAX_AGE_DAYS` | `30` | Idade máxima dos dados da API (restrição E2), de 6 a 30. A atualização começa 5 dias antes. |
+| `YOUTUBE_QUOTA_DISCOVERY_BUDGET` | `8000` | Unidades por dia para a descoberta. O resto da cota de 10.000 fica para a publicação. |
+| `DISCOVERY_MAX_VIDEOS_PER_POLL` | `200` | Máximo de vídeos lidos por consulta. Em um canal grande, a primeira busca só alcança os mais recentes. |
 | `DATABASE_URL`, `REDIS_URL`, `MEDIA_ROOT` | montadas no Compose | Lidas pelo código; só defina manualmente fora do Compose. |
 
 ## Planejadas
 
 | Fase | Variável | Padrão | Descrição |
 |------|----------|--------|-----------|
-| 3 | `YOUTUBE_API_KEY` | — | Somente metadados na descoberta. |
-| 3 | `DISCOVERY_DEFAULT_INTERVAL_MINUTES` | `360` | Frequência padrão de consulta. |
-| 3 | `YOUTUBE_METADATA_MAX_AGE_DAYS` | `30` | Idade máxima dos dados da API (restrição E2). |
 | 4 | `STORAGE_BACKEND` | `local` | `local` ou `s3`. |
 | 4 | `S3_BUCKET`, `S3_ENDPOINT_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | — | Para o backend S3. |
 | 4 | `STORAGE_MIN_FREE_GB` | `20` | Abaixo disso, downloads são recusados. |

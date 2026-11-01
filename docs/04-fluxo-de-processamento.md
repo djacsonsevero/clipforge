@@ -11,6 +11,8 @@ stateDiagram-v2
     DISCOVERED --> REJECTED: não autorizado
     AUTHORIZED --> AWAITING_ASSET: sem origem automática de arquivo
     AWAITING_ASSET --> DOWNLOADING: arquivo enviado ou disponível
+    AWAITING_ASSET --> REJECTED: vídeo perdeu a licença declarada
+    REJECTED --> AUTHORIZED: vídeo ganhou a licença declarada
     AUTHORIZED --> DOWNLOADING
     DOWNLOADING --> DOWNLOADED
     DOWNLOADED --> TRANSCRIBING
@@ -47,7 +49,8 @@ stateDiagram-v2
 
 | # | Job | Fila | Entrada → saída | Tempo limite | Tentativas |
 |---|-----|------|-----------------|--------------|------------|
-| 1 | `discover_sources` | default | fontes autorizadas → `source_videos` | 5 min | 3 |
+| 1 | `discovery.discover_source` | default | fonte autorizada → `source_videos` | 5 min | 3 |
+| — | `discovery.refresh_metadata` | default | metadados com mais de 25 dias → atualizados ou expurgados | 10 min | 3 |
 | 2 | `download_asset` | media | **portão** → `video_assets` com SHA-256 | 2 h | 3 |
 | 3 | `extract_audio` | media | vídeo → WAV 16 kHz mono | 15 min | 2 |
 | 4 | `transcribe` | media | áudio → segmentos e palavras | 4 h | 2 |
@@ -63,7 +66,9 @@ stateDiagram-v2
 
 Todo job grava uma linha em `processing_jobs` com status, tentativa, prioridade, erro, duração e custo. Retries usam espera exponencial com variação aleatória. Erros permanentes (permissão negada, arquivo corrompido) não são repetidos.
 
-**Todo job é idempotente.** A `idempotency_key` (por exemplo, `render_clip:<clip_id>:<versão>`) impede o trabalho duplicado, e isso é o que torna seguro repetir um job depois de uma queda.
+**Todo job é idempotente.** A `idempotency_key` (por exemplo, `render_clip:<clip_id>:<versão>`) impede o trabalho duplicado, e isso é o que torna seguro repetir um job depois de uma queda. Uma mensagem reentregue não executa o job de novo, e um job que não terminou (como o de um worker que morreu) é encerrado como `STALE` pelo ciclo seguinte do agendador.
+
+**Agendamento.** O Beat dispara `discovery.dispatch` a cada minuto. Esse ciclo encerra jobs travados e cria os jobs vencidos a partir do banco, sem chamar APIs externas.
 
 ## 4.4 Seleção de cortes
 

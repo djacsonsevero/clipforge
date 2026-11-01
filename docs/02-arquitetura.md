@@ -15,6 +15,7 @@ flowchart LR
     WK --> P
     WK --> S[(Armazenamento<br/>local → S3)]
     A --> S
+    B[Celery Beat] -->|a cada minuto| R
     WK -.-> Y[YouTube Data API]
     WK -.-> L[LLM: OpenAI, Anthropic, local]
 ```
@@ -80,7 +81,7 @@ ClipForge/
 
 | Fila | Tarefas | Concorrência | Motivo |
 |------|---------|--------------|--------|
-| `default` | `discover_sources`, `generate_metadata`, `quality_check`, `collect_analytics` | 4 | Rápidas, limitadas por I/O. |
+| `default` | `discovery.*`, `generate_metadata`, `quality_check`, `collect_analytics` | 4 | Rápidas, limitadas por I/O. |
 | `media` | `download_asset`, `extract_audio`, `transcribe`, `render_clip`, `generate_caption`, `generate_thumbnail` | 1–2 | Usam CPU intensamente. |
 | `ai` | `analyze_content`, `generate_candidates` | 2 | Dependem do orçamento e têm limite de taxa do fornecedor. |
 | `publish` | `publish_video` | 1 | Serial, para evitar duplicidade de upload e respeitar a cota. |
@@ -91,7 +92,7 @@ Com Redis como broker e `acks_late`, uma tarefa mais longa que o `visibility_tim
 
 ## 2.6 Segurança
 
-- **Na borda:** apenas o Nginx publica porta, e só em `127.0.0.1` por padrão. PostgreSQL e Redis ficam em rede interna, sem porta publicada. Redis exige senha.
+- **Na borda:** apenas o Nginx publica porta, e só em `127.0.0.1` por padrão. PostgreSQL e Redis ficam em rede interna, sem porta publicada. Redis exige senha. O worker é o único serviço da aplicação em uma rede com saída própria (`egress`), e o único que recebe a chave do YouTube.
 - **Segredos:** somente em variáveis de ambiente, nunca em código ou no git. Tipados como `SecretStr` para não aparecerem em logs. Tokens OAuth do YouTube ficam cifrados no banco (Fernet com chave fora do banco, Fase 11).
 - **Contêineres:** processos sem root.
 - **Aplicação:** sessão revogável em cookie `HttpOnly`/`SameSite`, CSRF, senhas com Argon2id, limite de login por IP e por conta, Content-Security-Policy no painel, auditoria somente de inserção ([ADR-0006](adr/0006-sessoes-e-status-de-permissao.md)).
@@ -105,3 +106,4 @@ Com Redis como broker e `acks_late`, uma tarefa mais longa que o `visibility_tim
 - [ADR-0004](adr/0004-aquisicao-de-arquivos.md) — Aquisição de arquivos apenas por canais autorizados
 - [ADR-0005](adr/0005-duas-maquinas-de-estado.md) — Duas máquinas de estado
 - [ADR-0006](adr/0006-sessoes-e-status-de-permissao.md) — Sessões no servidor e status de permissão sempre calculado
+- [ADR-0007](adr/0007-regras-da-descoberta.md) — Regras da descoberta
