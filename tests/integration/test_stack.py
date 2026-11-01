@@ -14,6 +14,7 @@ from clipforge_core.config import get_settings
 from clipforge_core.db.migration_state import alembic_config
 from clipforge_core.models import Setting
 from clipforge_core.queue import celery_app
+from clipforge_core.services.scheduler_state import read_tick
 
 pytestmark = pytest.mark.integration
 
@@ -65,6 +66,11 @@ def test_task_round_trip_through_worker() -> None:
     """Valida Redis, worker, banco a partir do worker, volume de mídia e FFmpeg de uma vez."""
     result = celery_app.send_task("system.ping").get(timeout=30)
     assert result["ffmpeg"].startswith("ffmpeg version")
+
+
+def test_scheduler_cycle_runs_through_the_worker_and_reports_life() -> None:
+    assert "created" in celery_app.send_task("discovery.dispatch").get(timeout=30)
+    assert read_tick() is not None
 
 
 def test_settings_table_accepts_json() -> None:
