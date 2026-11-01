@@ -5,13 +5,14 @@ description = "API HTTP do ClipForge"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "argon2-cffi>=23.1",
-    "clipforge-core",
+    "clipforge-core", "clipforge-storage",
     "fastapi>=0.162,<1",
     "uvicorn>=0.54,<1",
 ]
 
 [tool.uv.sources]
 clipforge-core = { workspace = true }
+clipforge-storage = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

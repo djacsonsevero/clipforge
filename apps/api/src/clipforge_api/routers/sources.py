@@ -10,7 +10,7 @@ from clipforge_api.dependencies import AdminWriter, Authenticated, DbSession, cl
 from clipforge_core.domain.enums import LicenseType, PermissionStatus, SourceCategory
 from clipforge_core.domain.permissions import DenialReason, PermissionDecision
 from clipforge_core.models import SourcePermission
-from clipforge_core.services import discovery, jobs
+from clipforge_core.services import discovery, jobs, media
 from clipforge_core.services import sources as service
 from clipforge_core.services.sources import SourceView
 
@@ -104,6 +104,14 @@ class SourceListOut(BaseModel):
 
 class DiscoveryJobOut(BaseModel):
     job_id: uuid.UUID
+
+
+class ManualVideoIn(BaseModel):
+    title: str = Field(min_length=1, max_length=300)
+
+
+class ManualVideoOut(BaseModel):
+    id: uuid.UUID
 
 
 def decision_out(decision: PermissionDecision) -> DecisionOut:
@@ -237,3 +245,18 @@ def discover_now(
             status.HTTP_503_SERVICE_UNAVAILABLE, "A fila está indisponível. Tente de novo."
         ) from exc
     return DiscoveryJobOut(job_id=job.id)
+
+
+@router.post("/{source_id}/videos", status_code=status.HTTP_201_CREATED)
+def create_manual_video(
+    source_id: uuid.UUID,
+    payload: ManualVideoIn,
+    context: AdminWriter,
+    request: Request,
+    db: DbSession,
+) -> ManualVideoOut:
+    video = media.create_manual_video(
+        db, source_id, payload.title.strip(), actor_id=context.user.id, ip=client_ip(request)
+    )
+    db.commit()
+    return ManualVideoOut(id=video.id)
