@@ -12,9 +12,9 @@
   <path d="M82 200 V118 A50 50 0 0 1 182 118 V200" fill="none" stroke="#E8C26A" stroke-width="10"/>
   <circle cx="132" cy="140" r="9" fill="#FFFFFF"/>
   <text x="236" y="122" fill="#FFFFFF"
-        font-family="Cinzel, 'Times New Roman', serif" font-weight="600" font-size="78"
+        font-family="Montserrat, 'DejaVu Sans', sans-serif" font-weight="800" font-size="78"
         letter-spacing="6">ENTRE</text>
   <text x="238" y="190" fill="#E8C26A"
-        font-family="Cinzel, 'Times New Roman', serif" font-weight="600" font-size="60"
+        font-family="Montserrat, 'DejaVu Sans', sans-serif" font-weight="800" font-size="60"
         letter-spacing="14">PLANOS</text>
 </svg>

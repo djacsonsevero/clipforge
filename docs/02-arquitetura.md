@@ -65,7 +65,7 @@ ClipForge/
 │   ├── storage/      interface + local; S3 depois                   (Fase 4)
 │   ├── transcription/ interface + faster-whisper                    (Fase 4)
 │   ├── ai/           adaptadores de LLMProvider (hoje, Anthropic)   (Fase 5)
-│   ├── video/        cortes 16:9, silêncios, vinhetas, legendas     (Fases 6–7)
+│   ├── video/        execução do plano de corte com FFmpeg          (Fase 6)
 │   ├── thumbnail/    templates e composição                         (Fase 8)
 │   └── youtube/      OAuth, descoberta, upload, analytics           (Fases 3, 11, 12)
 ├── infrastructure/
@@ -81,7 +81,7 @@ ClipForge/
 | Fila | Tarefas | Concorrência | Motivo |
 |------|---------|--------------|--------|
 | `default` | `discovery.*`, `generate_metadata`, `quality_check`, `collect_analytics` | 4 | Rápidas, limitadas por I/O. |
-| `media` | `media.*`, `render_clip`, `generate_caption`, `generate_thumbnail` | 1 | Usam CPU intensamente. |
+| `media` | `media.*` (inclui `media.render_clip`), `generate_caption`, `generate_thumbnail` | 1 | Usam CPU intensamente. |
 | `ai` | `ai.select_clips` | 2 | Depende do orçamento e tem limite de taxa do fornecedor. |
 | `publish` | `publish_video` | 1 | Serial, para evitar duplicidade de upload e respeitar a cota. |
 
@@ -111,3 +111,4 @@ Com Redis como broker e `acks_late`, uma tarefa mais longa que o `visibility_tim
 - [ADR-0008](adr/0008-radar-de-audiencia.md) — Radar de audiência
 - [ADR-0009](adr/0009-selecao-de-cortes-com-ia.md) — Seleção de cortes com IA
 - [ADR-0010](adr/0010-cortes-longos-de-episodios-completos.md) — Cortes longos, só de episódios completos
+- [ADR-0011](adr/0011-editor-de-cortes-longos.md) — Editor de cortes longos

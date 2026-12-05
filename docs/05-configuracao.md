@@ -36,6 +36,7 @@ Segredos ficam apenas no `.env` (fora do git). O [.env.example](../.env.example)
 | `CLIP_MIN_SCORE` | `60` | Abaixo deste score, o candidato é descartado. |
 | `ANALYSIS_MAX_BLOCKS` | `4` | Janelas de 2 horas analisadas por vídeo (cerca de 5,5 h). Acima disso, o modelo barato escolhe as melhores. |
 | `COST_LIMIT_DAILY_USD`, `COST_LIMIT_MONTHLY_USD` | `5`, `50` | Gasto máximo com IA, contado em UTC. Ao atingir, a análise pausa e volta sozinha quando o limite renovar. |
+| `BRAND_ASSETS_ROOT` | `/app/assets/brand` | Pasta das identidades visuais dentro da imagem do worker; o ícone do perfil precisa estar nela. |
 | `DATABASE_URL`, `REDIS_URL`, `MEDIA_ROOT` | montadas no Compose | Lidas pelo código; só defina manualmente fora do Compose. |
 
 ## Planejadas

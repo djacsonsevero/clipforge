@@ -58,7 +58,7 @@ stateDiagram-v2
 | 3 | `media.extract_audio` | media | **portão** + vídeo → validação do arquivo e WAV 16 kHz mono | 15 min | 2 |
 | 4 | `media.transcribe` | media | **portão** + áudio → segmentos e palavras; **portão** de novo antes de gravar | 4 h | 2, mas estourar o tempo não repete |
 | 5–6 | `ai.select_clips` | ai | **portão** + transcrição → blocos → `clip_candidates` conferidos; **portão** de novo antes de gravar. Sem chave ou sem orçamento, é pulado e o vídeo espera transcrito | 30 min | 3 |
-| 7 | `render_clip` | media | **portão** → MP4 1920×1080 (16:9) | 60 min | 2 |
+| 7 | `media.render_clip` | media | **portão** + candidato aprovado → MP4 1920×1080 (16:9) com abertura, crédito, encerramento e -14 LUFS; checagem técnica no arquivo; **portão** de novo antes de gravar | 3 h | 2, mas estourar o tempo não repete |
 | 8 | `generate_caption` | media | palavras → SRT, VTT, ASS | 5 min | 2 |
 | 9 | `generate_thumbnail` | media | quadro + conceito → imagem | 5 min | 2 |
 | 10 | `generate_metadata` | default | corte → 5 títulos, descrição, créditos, hashtags | 5 min | 3 |

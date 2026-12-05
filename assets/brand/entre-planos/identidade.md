@@ -41,8 +41,7 @@ O texto branco e o dourado sobre o índigo passam do contraste AA da WCAG 2.2 pa
 
 Fontes livres, sob a SIL Open Font License, que podem ser embutidas no vídeo e na thumbnail:
 
-- **Logotipo e aberturas:** Cinzel SemiBold, serifada e clássica, que remete a algo atemporal.
-- **Títulos de thumbnail:** Montserrat ExtraBold, pela leitura em tamanho pequeno.
+- **Logotipo, aberturas e títulos de thumbnail:** Montserrat ExtraBold, com espaçamento largo no logotipo. A Cinzel, serifada, foi a primeira escolha, mas não vem empacotada no Debian da imagem; a Montserrat mantém a leitura em tamanho pequeno e já está instalada (`fonts-montserrat`).
 - **Legendas, créditos e capítulos:** Inter SemiBold.
 
 ## Marca
@@ -53,7 +52,7 @@ Fontes livres, sob a SIL Open Font License, que podem ser embutidas no vídeo e 
 
 ## Estrutura de cada corte (para o editor, Fase 6)
 
-1. **Abertura (6 a 8 s):** fundo índigo com brilho lavanda e o título do relato em Cinzel. A introdução de contexto ("neste trecho, Fulana conta como…") vem do resumo do corte.
+1. **Abertura (7 s):** fundo índigo e o título do relato em Montserrat. A introdução de contexto ("neste trecho, Fulana conta como…") vem do resumo do corte.
 2. **Corte:** o trecho do episódio em 16:9, com o ícone no canto e o crédito no rodapé no começo. Quando o corte tem alegações não verificadas, aparece na abertura o aviso "relato pessoal; não constitui prova nem orientação médica".
 3. **Encerramento (5 s):** "Episódio completo: <programa>" e a chamada para ação do perfil.
 
