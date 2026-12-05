@@ -14,7 +14,7 @@ from clipforge_core.domain.enums import AssetKind
 from clipforge_core.domain.transcript import TranscriptionEngine
 from clipforge_core.models import ProcessingJob, VideoAsset
 from clipforge_core.queue import celery_app
-from clipforge_core.services import clip_selection, media
+from clipforge_core.services import clip_selection, jobs, media
 from clipforge_core.services.errors import ConflictError
 from clipforge_core.services.media import BYTES_PER_GB, StoredFile
 from clipforge_storage import LocalStorage, sha256_of
@@ -62,7 +62,12 @@ def download_work(session: Session, job: ProcessingJob) -> WorkResult:
     extension = extension_of(url.split("?")[0]) or DEFAULT_DOWNLOAD_EXTENSION
     key = media.original_key(uuid.UUID(str(job.entity_id)), extension)
     path = storage.path_for(key)
-    sha256, size = fetching.download(url, path, max_bytes=settings.upload_max_gb * BYTES_PER_GB)
+    sha256, size = fetching.download(
+        url,
+        path,
+        max_bytes=settings.upload_max_gb * BYTES_PER_GB,
+        on_progress=jobs.ProgressReporter(job.id),
+    )
     try:
         next_job = media.complete_download(
             session, job, StoredFile(storage_key=key, sha256=sha256, size_bytes=size), url=url
@@ -125,7 +130,11 @@ def transcribe_work(session: Session, job: ProcessingJob) -> WorkResult:
 
     engine = build_engine()
     started = time.monotonic()
-    result = engine.transcribe(build_storage().path_for(audio.storage_key), language=language)
+    result = engine.transcribe(
+        build_storage().path_for(audio.storage_key),
+        language=language,
+        on_progress=jobs.ProgressReporter(job.id),
+    )
     elapsed = round(time.monotonic() - started)
     if not result.segments:
         raise MediaFileError("Nenhuma fala foi detectada no arquivo.")

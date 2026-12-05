@@ -485,6 +485,7 @@ def run_selection(
     rejected: Counter[str] = Counter()
     evaluated: list[tuple[Evaluated, int | None]] = []
 
+    report = jobs.ProgressReporter(job.id)
     try:
         chosen = choose_blocks(session, provider, video, blocks, job, result)
         for block in chosen:
@@ -498,6 +499,7 @@ def run_selection(
             )
             call = _call(session, provider, request, job, result)
             result.blocks_analyzed += 1
+            report(result.blocks_analyzed / len(chosen))
             for item in _evaluate_block(call.response, words, block, rules, result, rejected):
                 evaluated.append((item, call.id))
     except BudgetExceededError as exc:

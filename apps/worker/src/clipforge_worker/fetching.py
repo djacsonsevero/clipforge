@@ -2,6 +2,7 @@
 
 import hashlib
 import socket
+from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urljoin
 
@@ -47,6 +48,7 @@ def download(
     *,
     max_bytes: int,
     transport: httpx2.BaseTransport | None = None,
+    on_progress: Callable[[float], None] | None = None,
 ) -> tuple[str, int]:
     """Grava em `target` e devolve o SHA-256 e o tamanho. Remove o arquivo se falhar."""
     digest = hashlib.sha256()
@@ -62,6 +64,8 @@ def download(
                         current = urljoin(current, location)
                         continue
                     _check_status(response)
+                    declared = response.headers.get("content-length", "")
+                    expected = int(declared) if declared.isdigit() else 0
                     with target.open("wb") as handle:
                         for chunk in response.iter_bytes(CHUNK_BYTES):
                             size += len(chunk)
@@ -71,6 +75,8 @@ def download(
                                 )
                             digest.update(chunk)
                             handle.write(chunk)
+                            if on_progress is not None and expected > 0:
+                                on_progress(min(size / expected, 1.0))
                     return digest.hexdigest(), size
             raise CatalogPermanentError("O link tem redirecionamentos demais.")
     except httpx2.TransportError as exc:

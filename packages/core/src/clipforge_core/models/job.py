@@ -7,6 +7,7 @@ from sqlalchemy import (
     BigInteger,
     CheckConstraint,
     DateTime,
+    Float,
     ForeignKey,
     Identity,
     Index,
@@ -33,6 +34,7 @@ class ProcessingJob(TimestampMixin, Base):
             name="status_valid",
         ),
         Index("ix_processing_jobs_entity", "entity_type", "entity_id"),
+        CheckConstraint("progress IS NULL OR progress BETWEEN 0 AND 1", name="progress_range"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -53,6 +55,8 @@ class ProcessingJob(TimestampMixin, Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     duration_ms: Mapped[int | None] = mapped_column(Integer)
+    # Fração concluída, informada pelo worker quando o trabalho sabe medir o próprio avanço.
+    progress: Mapped[float | None] = mapped_column(Float)
     cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), server_default=text("0"))
     idempotency_key: Mapped[str] = mapped_column(String(200), unique=True)
 

@@ -1,6 +1,8 @@
 """Registro de jobs: toda tarefa de negócio tem uma linha em processing_jobs."""
 
+import time
 import uuid
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -8,9 +10,10 @@ from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from clipforge_core.db.session import get_session_factory
 from clipforge_core.domain.enums import JobStatus, VideoStatus
 from clipforge_core.domain.relevance import DEFAULT_QUEUE_PRIORITY
-from clipforge_core.models import ProcessingJob, ProcessingLog, SourceVideo
+from clipforge_core.models import ProcessingJob, ProcessingLog, Source, SourceVideo
 from clipforge_core.queue import QueueName, celery_app
 from clipforge_core.services.errors import NotFoundError
 
@@ -95,6 +98,7 @@ def claim_job(session: Session, job_id: uuid.UUID, task_id: str | None) -> Proce
             finished_at=None,
             error_type=None,
             error_message=None,
+            progress=None,
         )
         .returning(ProcessingJob.id)
     ).scalar_one_or_none()
@@ -123,6 +127,7 @@ def _finish(
 
 def succeed_job(session: Session, job: ProcessingJob, result: dict[str, Any]) -> None:
     _finish(job, JobStatus.SUCCEEDED, now=datetime.now(UTC), result=result)
+    job.progress = 1.0
     log_job(session, job, "INFO", "Concluído.", result)
 
 
@@ -223,3 +228,82 @@ def list_job_logs(session: Session, job_id: uuid.UUID) -> list[ProcessingLog]:
             select(ProcessingLog).where(ProcessingLog.job_id == job_id).order_by(ProcessingLog.id)
         )
     )
+
+
+# Progresso
+
+
+ProgressCallback = Callable[[float], None]
+PROGRESS_MIN_INTERVAL_SECONDS = 5.0
+PROGRESS_MIN_STEP = 0.01
+
+
+class ProgressReporter:
+    """Grava a fração concluída de um job em execução, sem sobrecarregar o banco.
+
+    Usa uma sessão própria e curta: a do job pode estar no meio de uma transação, ou fechada
+    de propósito durante um trabalho longo. Grava no máximo a cada poucos segundos, e só se o
+    avanço for perceptível. Uma falha ao gravar nunca interrompe o trabalho.
+    """
+
+    def __init__(
+        self,
+        job_id: uuid.UUID,
+        *,
+        min_interval: float = PROGRESS_MIN_INTERVAL_SECONDS,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.job_id = job_id
+        self.min_interval = min_interval
+        self._clock = clock
+        self._last_at: float | None = None
+        self._last_value = 0.0
+
+    def __call__(self, fraction: float) -> None:
+        value = min(max(float(fraction), 0.0), 1.0)
+        now = self._clock()
+        if self._last_at is not None and (
+            now - self._last_at < self.min_interval or value - self._last_value < PROGRESS_MIN_STEP
+        ):
+            return
+        self._last_at = now
+        self._last_value = value
+        try:
+            with get_session_factory()() as session:
+                session.execute(
+                    update(ProcessingJob)
+                    .where(
+                        ProcessingJob.id == self.job_id,
+                        ProcessingJob.status == JobStatus.RUNNING.value,
+                    )
+                    .values(progress=value)
+                )
+                session.commit()
+        except Exception:  # noqa: S110
+            # Progresso é informativo: perder uma atualização não pode derrubar o job.
+            pass
+
+
+def entity_labels(session: Session, items: Iterable[ProcessingJob]) -> dict[str, str]:
+    """Nome legível da entidade de cada job: título do vídeo ou nome da fonte."""
+    ids: dict[str, set[uuid.UUID]] = {"video": set(), "source": set()}
+    for job in items:
+        if job.entity_type in ids and job.entity_id:
+            try:
+                ids[job.entity_type].add(uuid.UUID(job.entity_id))
+            except ValueError:
+                continue
+    labels: dict[str, str] = {}
+    if ids["video"]:
+        for video_id, title, external in session.execute(
+            select(SourceVideo.id, SourceVideo.title, SourceVideo.source_video_id).where(
+                SourceVideo.id.in_(ids["video"])
+            )
+        ):
+            labels[str(video_id)] = title or external
+    if ids["source"]:
+        for source_id, name in session.execute(
+            select(Source.id, Source.name).where(Source.id.in_(ids["source"]))
+        ):
+            labels[str(source_id)] = name
+    return labels

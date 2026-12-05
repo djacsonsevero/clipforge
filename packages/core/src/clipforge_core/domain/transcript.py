@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -30,7 +31,13 @@ class TranscriptionEngine(Protocol):
     name: str
     model: str
 
-    def transcribe(self, audio: Path, *, language: str | None) -> TranscriptResult: ...
+    def transcribe(
+        self,
+        audio: Path,
+        *,
+        language: str | None,
+        on_progress: Callable[[float], None] | None = None,
+    ) -> TranscriptResult: ...
 
 
 def average_confidence(segments: tuple[TranscriptSegmentData, ...]) -> float | None:

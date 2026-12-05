@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { JobProgress } from "@/components/job-progress";
 import { ErrorMessage, Field, PageTitle, Select, StatusText } from "@/components/ui";
 import { api, type Job } from "@/lib/api";
 import {
@@ -11,7 +13,23 @@ import {
   jobSummary,
 } from "@/lib/labels";
 
-const POLL_INTERVAL_MS = 10_000;
+// Com algo em andamento, a lista se atualiza mais vezes para a barra acompanhar o worker.
+const POLL_ACTIVE_MS = 5_000;
+const POLL_IDLE_MS = 15_000;
+const ACTIVE = new Set(["QUEUED", "RUNNING", "RETRYING"]);
+const ENTITY_PATHS: Record<string, string> = { video: "/videos", source: "/fontes" };
+
+function EntityLink({ job }: { job: Job }) {
+  if (!job.entity_type || !job.entity_id) return <span className="text-muted">—</span>;
+  const base = ENTITY_PATHS[job.entity_type];
+  const label = job.entity_label ?? job.entity_id;
+  if (!base) return <span>{label}</span>;
+  return (
+    <Link href={`${base}/${job.entity_id}`} className="underline decoration-border underline-offset-2">
+      {label}
+    </Link>
+  );
+}
 
 function details(job: Job): string {
   if (job.error_message) return job.error_message;
@@ -38,11 +56,16 @@ export default function JobsPage() {
     }
   }, [status]);
 
+  const hasActive = jobs?.some((job) => ACTIVE.has(job.status)) ?? false;
+
   useEffect(() => {
     load();
-    const timer = setInterval(load, POLL_INTERVAL_MS);
-    return () => clearInterval(timer);
   }, [load]);
+
+  useEffect(() => {
+    const timer = setInterval(load, hasActive ? POLL_ACTIVE_MS : POLL_IDLE_MS);
+    return () => clearInterval(timer);
+  }, [load, hasActive]);
 
   return (
     <>
@@ -74,6 +97,7 @@ export default function JobsPage() {
               <tr className="border-b border-border text-left text-muted">
                 <th className="px-4 py-3 font-medium">Criado</th>
                 <th className="px-4 py-3 font-medium">Tipo</th>
+                <th className="px-4 py-3 font-medium">Vídeo ou fonte</th>
                 <th className="px-4 py-3 font-medium">Estado</th>
                 <th className="px-4 py-3 font-medium">Tentativa</th>
                 <th className="px-4 py-3 font-medium">Duração</th>
@@ -85,6 +109,9 @@ export default function JobsPage() {
                 <tr key={job.id} className="align-top">
                   <td className="whitespace-nowrap px-4 py-3">{formatDateTime(job.created_at)}</td>
                   <td className="px-4 py-3">{JOB_TYPE_LABELS[job.job_type] ?? job.job_type}</td>
+                  <td className="max-w-56 break-words px-4 py-3">
+                    <EntityLink job={job} />
+                  </td>
                   <td className="px-4 py-3">
                     <StatusText status={job.status} label={JOB_STATUS_LABELS[job.status]} />
                   </td>
@@ -92,7 +119,7 @@ export default function JobsPage() {
                     {job.attempt} de {job.max_attempts}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3">
-                    {job.duration_ms === null ? "—" : `${(job.duration_ms / 1000).toFixed(1)} s`}
+                    <JobProgress job={job} />
                   </td>
                   <td className="max-w-md break-words px-4 py-3 text-muted">{details(job)}</td>
                 </tr>

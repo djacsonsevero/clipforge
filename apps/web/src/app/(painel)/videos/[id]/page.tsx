@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { CandidatesPanel } from "@/components/candidates-panel";
+import { JobProgress } from "@/components/job-progress";
 import { useIsAdmin } from "@/components/session";
 import { Button, Card, ErrorMessage, Field, Input, PageTitle, StatusText } from "@/components/ui";
 import {
@@ -141,6 +142,11 @@ export default function VideoDetailPage() {
               {job.status === "SKIPPED" && job.error_type &&
                 ` — ${JOB_SKIP_LABELS[job.error_type] ?? job.error_type}`}
             </p>
+          )}
+          {job && ["QUEUED", "RUNNING", "RETRYING"].includes(job.status) && (
+            <div className="mt-2 max-w-sm text-sm">
+              <JobProgress job={job} />
+            </div>
           )}
           {inProgress && (
             <p className="mt-2 text-sm text-muted">

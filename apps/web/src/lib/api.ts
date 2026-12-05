@@ -156,6 +156,7 @@ export type Job = {
   job_type: string;
   entity_type: string | null;
   entity_id: string | null;
+  entity_label: string | null;
   queue: string;
   status: string;
   attempt: number;
@@ -166,6 +167,7 @@ export type Job = {
   started_at: string | null;
   finished_at: string | null;
   duration_ms: number | null;
+  progress: number | null;
   created_at: string;
 };
 

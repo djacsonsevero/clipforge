@@ -2,6 +2,7 @@
 
 import math
 import wave
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -62,7 +63,13 @@ class FasterWhisperEngine:
         self._device = device
         self._compute_type = compute_type
 
-    def transcribe(self, audio: Path, *, language: str | None) -> TranscriptResult:
+    def transcribe(
+        self,
+        audio: Path,
+        *,
+        language: str | None,
+        on_progress: Callable[[float], None] | None = None,
+    ) -> TranscriptResult:
         """Carrega o modelo a cada job: a memória, de alguns GB, volta ao sistema ao terminar."""
         from faster_whisper import WhisperModel
 
@@ -75,8 +82,13 @@ class FasterWhisperEngine:
             # Reduz a repetição em laço, um defeito conhecido do Whisper em trechos sem fala.
             condition_on_previous_text=False,
         )
-        converted = (convert_segment(item) for item in raw_segments)
-        return TranscriptResult(
-            language=info.language,
-            segments=tuple(item for item in converted if item is not None),
-        )
+        # Os segmentos saem aos poucos: o fim de cada um, sobre a duração do áudio, é o avanço.
+        total = float(getattr(info, "duration", 0) or 0)
+        segments: list[TranscriptSegmentData] = []
+        for raw in raw_segments:
+            converted = convert_segment(raw)
+            if converted is not None:
+                segments.append(converted)
+            if on_progress is not None and total > 0:
+                on_progress(min(float(raw.end) / total, 1.0))
+        return TranscriptResult(language=info.language, segments=tuple(segments))

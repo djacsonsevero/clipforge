@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict
 
 from clipforge_api.dependencies import Authenticated, DbSession
 from clipforge_core.domain.enums import JobStatus
+from clipforge_core.models import ProcessingJob
 from clipforge_core.services import jobs as service
 
 router = APIRouter()
@@ -19,6 +20,8 @@ class JobOut(BaseModel):
     job_type: str
     entity_type: str | None
     entity_id: str | None
+    # Título do vídeo ou nome da fonte, para o painel mostrar sobre o que o job trabalha.
+    entity_label: str | None = None
     queue: str
     status: JobStatus
     attempt: int
@@ -29,6 +32,7 @@ class JobOut(BaseModel):
     started_at: datetime | None
     finished_at: datetime | None
     duration_ms: int | None
+    progress: float | None
     created_at: datetime
 
 
@@ -47,6 +51,12 @@ class JobLogOut(BaseModel):
     logged_at: datetime
 
 
+def _to_out(job: ProcessingJob, labels: dict[str, str]) -> JobOut:
+    out = JobOut.model_validate(job)
+    out.entity_label = labels.get(job.entity_id or "")
+    return out
+
+
 @router.get("")
 def list_jobs(
     _: Authenticated,
@@ -60,12 +70,14 @@ def list_jobs(
     items, total = service.list_jobs(
         db, status=status, job_type=job_type, entity_id=entity_id, limit=limit, offset=offset
     )
-    return JobListOut(items=[JobOut.model_validate(item) for item in items], total=total)
+    labels = service.entity_labels(db, items)
+    return JobListOut(items=[_to_out(item, labels) for item in items], total=total)
 
 
 @router.get("/{job_id}")
 def get_job(job_id: uuid.UUID, _: Authenticated, db: DbSession) -> JobOut:
-    return JobOut.model_validate(service.get_job(db, job_id))
+    job = service.get_job(db, job_id)
+    return _to_out(job, service.entity_labels(db, [job]))
 
 
 @router.get("/{job_id}/logs")

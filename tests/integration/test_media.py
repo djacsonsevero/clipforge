@@ -58,8 +58,16 @@ class FakeEngine:
         self.segments = segments
         self.calls: list[tuple[Path, str | None]] = []
 
-    def transcribe(self, audio: Path, *, language: str | None) -> TranscriptResult:
+    def transcribe(
+        self,
+        audio: Path,
+        *,
+        language: str | None,
+        on_progress: Callable[[float], None] | None = None,
+    ) -> TranscriptResult:
         self.calls.append((audio, language))
+        if on_progress is not None:
+            on_progress(0.5)
         assert audio.stat().st_size > 0
         return TranscriptResult(language="pt", segments=self.segments)
 
@@ -234,6 +242,10 @@ def test_uploaded_file_becomes_a_transcript_with_word_timestamps(
     assert selection.job_type == clip_selection.SELECT_CLIPS_JOB
     assert selection.status == "SKIPPED"
     assert selection.error_type == clip_selection.NOT_CONFIGURED_REASON
+    listed_jobs = admin.get("/api/v1/jobs", params={"entity_id": video_id}).json()["items"]
+    assert {job["entity_label"] for job in listed_jobs} == {"Entrevista"}
+    transcribe_job = next(job for job in listed_jobs if job["job_type"] == media.TRANSCRIBE_JOB)
+    assert transcribe_job["progress"] == 1.0
 
     assert engine.calls[0][1] == "pt"
     kinds = {asset.kind: asset for asset in assets_of(video_id)}
@@ -376,7 +388,9 @@ def test_revocation_during_transcription_discards_the_result(
     upload(admin, video_id, audio_bytes(tmp_path))
 
     class RevokingEngine(FakeEngine):
-        def transcribe(self, audio: Path, *, language: str | None) -> TranscriptResult:
+        def transcribe(
+            self, audio: Path, *, language: str | None, on_progress: Any = None
+        ) -> TranscriptResult:
             revoke(admin, source)
             return super().transcribe(audio, language=language)
 
@@ -599,7 +613,9 @@ def test_transcribe_timeout_is_not_repeated(
     from celery.exceptions import SoftTimeLimitExceeded
 
     class SlowEngine(FakeEngine):
-        def transcribe(self, audio: Path, *, language: str | None) -> TranscriptResult:
+        def transcribe(
+            self, audio: Path, *, language: str | None, on_progress: Any = None
+        ) -> TranscriptResult:
             raise SoftTimeLimitExceeded
 
     monkeypatch.setattr(media_tasks, "build_engine", SlowEngine)
@@ -626,8 +642,11 @@ def test_direct_url_downloads_and_transcribes(
     content = audio_bytes(tmp_path)
     url = "https://acervo.example/fabula.mp3?x=1"
 
-    def fake_download(_: str, target: Path, *, max_bytes: int) -> tuple[str, int]:
+    def fake_download(
+        _: str, target: Path, *, max_bytes: int, on_progress: Callable[[float], None]
+    ) -> tuple[str, int]:
         target.write_bytes(content)
+        on_progress(1.0)
         from clipforge_storage import sha256_of
 
         return sha256_of(target), len(content)
@@ -819,3 +838,48 @@ def test_relevance_sets_the_priority_of_every_media_job(
         media.TRANSCRIBE_JOB: priority,
         clip_selection.SELECT_CLIPS_JOB: priority,
     }
+
+
+# Progresso
+
+
+def test_progress_is_recorded_only_while_the_job_runs(admin: TestClient) -> None:
+    _, video_id = new_video(admin)
+    with get_session_factory()() as session:
+        job = jobs.create_job(
+            session,
+            job_type="teste.progresso",
+            queue="default",
+            idempotency_key=f"teste.progresso:{uuid.uuid4()}",
+            timeout_seconds=60,
+            max_attempts=1,
+            entity_type="video",
+            entity_id=video_id,
+        )
+        assert job is not None
+        session.commit()
+        job_id = job.id
+
+    clock = iter([0.0, 1.0, 10.0, 20.0])
+    report = jobs.ProgressReporter(job_id, clock=lambda: next(clock))
+    report(0.3)
+    assert job_row(job_id).progress is None  # Na fila: nada é gravado.
+
+    with get_session_factory()() as session:
+        session.execute(
+            update(ProcessingJob).where(ProcessingJob.id == job_id).values(status="RUNNING")
+        )
+        session.commit()
+    report(0.4)  # Dentro do intervalo mínimo: ignorado.
+    assert job_row(job_id).progress is None
+    report(0.5)
+    assert job_row(job_id).progress == 0.5
+    report(7.0)  # Fora da escala: limitado a 1.
+    assert job_row(job_id).progress == 1.0
+
+
+def job_row(job_id: uuid.UUID) -> ProcessingJob:
+    with get_session_factory()() as session:
+        job = session.get(ProcessingJob, job_id)
+        assert job is not None
+        return job
