@@ -9,6 +9,7 @@ members = [
     "clipforge-core",
     "clipforge-storage",
     "clipforge-transcription",
+    "clipforge-video",
     "clipforge-worker",
     "clipforge-workspace",
     "clipforge-youtube",
@@ -374,6 +375,17 @@ requires-dist = [
 ]
 
 [[package]]
+name = "clipforge-video"
+version = "0.1.0"
+source = { editable = "packages/video" }
+dependencies = [
+    { name = "clipforge-core" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "clipforge-core", editable = "packages/core" }]
+
+[[package]]
 name = "clipforge-worker"
 version = "0.1.0"
 source = { editable = "apps/worker" }
@@ -382,6 +394,7 @@ dependencies = [
     { name = "clipforge-core" },
     { name = "clipforge-storage" },
     { name = "clipforge-transcription" },
+    { name = "clipforge-video" },
     { name = "clipforge-youtube" },
     { name = "httpx2" },
 ]
@@ -392,6 +405,7 @@ requires-dist = [
     { name = "clipforge-core", editable = "packages/core" },
     { name = "clipforge-storage", editable = "packages/storage" },
     { name = "clipforge-transcription", editable = "packages/transcription" },
+    { name = "clipforge-video", editable = "packages/video" },
     { name = "clipforge-youtube", editable = "packages/youtube" },
     { name = "httpx2", specifier = ">=2,<3" },
 ]

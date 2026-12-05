@@ -1,4 +1,4 @@
-"""Perfis de canal, políticas de conteúdo, chamadas de IA e candidatos a corte (Fase 5)."""
+"""Perfis de canal, políticas de conteúdo, chamadas de IA, candidatos e cortes (Fases 5 e 6)."""
 
 import uuid
 from datetime import datetime
@@ -64,6 +64,10 @@ class ChannelProfile(TimestampMixin, Base):
     # Horários locais preferidos, como "18:00"; o calendário usa na Fase 11.
     posting_times: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     is_default: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    # Identidade visual usada pelo editor (docs/adr/0011): cores em hex e o ícone, um arquivo de
+    # assets/brand. Sem elas, o editor usa uma identidade neutra.
+    brand_colors: Mapped[dict[str, str]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    brand_icon: Mapped[str | None] = mapped_column(String(200))
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")
     )
@@ -170,3 +174,52 @@ class ClipCandidate(TimestampMixin, Base):
     )
     # Uma nova análise do vídeo substitui as anteriores sem apagá-las.
     superseded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Clip(TimestampMixin, Base):
+    """Um candidato aprovado para edição: o vídeo final, com seu próprio ciclo (docs/adr/0005)."""
+
+    __tablename__ = "clips"
+    __table_args__ = (
+        CheckConstraint("end_ms > start_ms", name="end_after_start"),
+        CheckConstraint(
+            "status IN ('EDITING', 'RENDERED', 'READY_FOR_REVIEW', 'APPROVED', 'SCHEDULED', "
+            "'PUBLISHED', 'REJECTED', 'FAILED')",
+            name="status_valid",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    # Um corte por candidato: gerar de novo reaproveita a mesma linha, com nova versão.
+    candidate_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("clip_candidates.id", ondelete="CASCADE"), unique=True
+    )
+    source_video_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("source_videos.id", ondelete="CASCADE"), index=True
+    )
+    channel_profile_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("channel_profiles.id", ondelete="SET NULL")
+    )
+    status: Mapped[str] = mapped_column(String(20), index=True)
+    title: Mapped[str] = mapped_column(Text)
+    # Trecho no tempo do arquivo original.
+    start_ms: Mapped[int] = mapped_column(Integer)
+    end_ms: Mapped[int] = mapped_column(Integer)
+    # Capítulos no tempo do vídeo editado, já contando a abertura.
+    chapters: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, server_default=text("'[]'::jsonb")
+    )
+    version: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    render_storage_key: Mapped[str | None] = mapped_column(String(300))
+    width: Mapped[int | None] = mapped_column(Integer)
+    height: Mapped[int | None] = mapped_column(Integer)
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    size_bytes: Mapped[int | None] = mapped_column(BigInteger)
+    sha256: Mapped[str | None] = mapped_column(String(64))
+    # Relatório da checagem técnica: resolução, codecs, duração e loudness medidos no arquivo.
+    qc_report: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    render_settings: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    rejection_reason: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )

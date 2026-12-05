@@ -273,6 +273,52 @@ export type SelectionJob = {
 
 export type Candidates = { items: Candidate[]; last_job: SelectionJob | null };
 
+export type ClipJob = {
+  id: string;
+  status: string;
+  progress: number | null;
+  started_at: string | null;
+  created_at: string;
+  error_message: string | null;
+};
+
+export type QcReport = {
+  passed: boolean;
+  width: number | null;
+  height: number | null;
+  video_codec: string | null;
+  audio_codec: string | null;
+  duration_seconds: number | null;
+  integrated_lufs: number | null;
+  true_peak_db: number | null;
+  problems: string[];
+};
+
+export type Clip = {
+  id: string;
+  candidate_id: string;
+  source_video_id: string;
+  video_title: string | null;
+  status: string;
+  title: string;
+  start_ms: number;
+  end_ms: number;
+  version: number;
+  duration_ms: number | null;
+  size_bytes: number | null;
+  width: number | null;
+  height: number | null;
+  chapters: Chapter[];
+  chapters_text: string;
+  qc_report: QcReport | null;
+  render_settings: Record<string, unknown> | null;
+  rejection_reason: string | null;
+  has_file: boolean;
+  last_job: ClipJob | null;
+  created_at: string;
+  updated_at: string;
+};
+
 export type AiSpend = {
   model: string;
   model_cheap: string;

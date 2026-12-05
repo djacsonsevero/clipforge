@@ -77,6 +77,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "video.analysis_requested": "Pediu análise de cortes",
   "channel_profile.created": "Criou perfil de canal",
   "channel_profile.updated": "Alterou perfil de canal",
+  "clip.render_requested": "Pediu o vídeo de um corte",
 };
 
 export const VIDEO_STATUS_LABELS: Record<string, string> = {
@@ -109,6 +110,7 @@ export const JOB_TYPE_LABELS: Record<string, string> = {
   "media.extract_audio": "Extrair áudio",
   "media.transcribe": "Transcrever",
   "ai.select_clips": "Selecionar cortes com IA",
+  "media.render_clip": "Gerar vídeo do corte",
 };
 
 export const JOB_SKIP_LABELS: Record<string, string> = {
@@ -130,6 +132,11 @@ export function jobSummary(result: Record<string, unknown> | null): string {
     return `${result.segments} trechos em ${formatDuration(Number(result.processing_seconds))}`;
   }
   if ("blocked_by_gate" in result) return "Bloqueado pelo portão de permissão";
+  if ("qc_passed" in result) {
+    const lufs = result.integrated_lufs === null ? "—" : Number(result.integrated_lufs).toFixed(1);
+    const check = result.qc_passed ? "checagem aprovada" : "checagem reprovada";
+    return `Vídeo de ${formatClock(Number(result.duration_seconds))} · ${lufs} LUFS · ${check}`;
+  }
   if ("proposed" in result) {
     const cost = Number(result.cost_usd ?? 0);
     return `${result.proposed} propostos de ${result.suggested} sugeridos · US$ ${cost.toFixed(4)}`;
@@ -247,3 +254,14 @@ export const EDITING_PRESET_LABELS: Record<string, string> = {
 export function formatUsd(value: string | number): string {
   return `US$ ${Number(value).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
 }
+
+export const CLIP_STATUS_LABELS: Record<string, string> = {
+  EDITING: "Gerando vídeo",
+  RENDERED: "Vídeo gerado",
+  READY_FOR_REVIEW: "Pronto para revisão",
+  APPROVED: "Aprovado",
+  SCHEDULED: "Agendado",
+  PUBLISHED: "Publicado",
+  REJECTED: "Rejeitado",
+  FAILED: "Falhou",
+};

@@ -1,0 +1,182 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { JobProgress } from "@/components/job-progress";
+import { Button, Card, ErrorMessage, Field, PageTitle, Select, StatusText } from "@/components/ui";
+import { api, type Clip } from "@/lib/api";
+import { CLIP_STATUS_LABELS, formatBytes, formatClock, formatDateTime } from "@/lib/labels";
+
+const POLL_ACTIVE_MS = 5_000;
+
+export default function ClipsPage() {
+  const [clips, setClips] = useState<Clip[] | null>(null);
+  const [status, setStatus] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const params = new URLSearchParams({ limit: "100" });
+    if (status) params.set("status", status);
+    try {
+      setClips(await api<Clip[]>(`/clips?${params}`));
+      setError(null);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }, [status]);
+
+  const rendering = clips?.some((clip) => clip.status === "EDITING") ?? false;
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  useEffect(() => {
+    if (!rendering) return;
+    const timer = setInterval(load, POLL_ACTIVE_MS);
+    return () => clearInterval(timer);
+  }, [rendering, load]);
+
+  return (
+    <>
+      <PageTitle title="Cortes" />
+      <p className="mb-6 max-w-3xl text-sm text-muted">
+        Vídeos finais, em 1920×1080, com abertura, crédito ao programa original, encerramento e
+        áudio em -14 LUFS. Silêncios longos são encurtados e os capítulos já vêm no tempo do vídeo
+        final. Para gerar um, use <strong>Gerar vídeo</strong> num corte sugerido, no detalhe do
+        vídeo.
+      </p>
+      <div className="mb-4 max-w-xs">
+        <Field label="Situação">
+          <Select value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="">Todas</option>
+            {Object.entries(CLIP_STATUS_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </div>
+      <ErrorMessage message={error} />
+      {clips?.length === 0 && (
+        <p className="rounded-lg border border-border bg-surface p-8 text-center text-sm text-muted">
+          Nenhum corte gerado ainda.
+        </p>
+      )}
+      <div className="space-y-6">
+        {clips?.map((clip) => (
+          <ClipCard key={clip.id} clip={clip} />
+        ))}
+      </div>
+    </>
+  );
+}
+
+function ClipCard({ clip }: { clip: Clip }) {
+  const [copied, setCopied] = useState(false);
+  const qc = clip.qc_report;
+  const job = clip.last_job;
+
+  async function copyChapters() {
+    await navigator.clipboard.writeText(clip.chapters_text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2_000);
+  }
+
+  return (
+    <section id={clip.id} className="scroll-mt-6">
+      <Card>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-medium">{clip.title}</h2>
+          <StatusText status={clip.status} label={CLIP_STATUS_LABELS[clip.status] ?? clip.status} />
+        </div>
+        <p className="mt-1 text-sm text-muted">
+          De{" "}
+          <Link href={`/videos/${clip.source_video_id}`} className="underline">
+            {clip.video_title ?? "vídeo de origem"}
+          </Link>{" "}
+          · versão {clip.version} · atualizado {formatDateTime(clip.updated_at)}
+        </p>
+
+        {clip.status === "EDITING" && job && (
+          <div className="mt-4 max-w-sm text-sm">
+            <JobProgress job={job} />
+          </div>
+        )}
+        {clip.rejection_reason && (
+          <p className="mt-3 text-sm text-down">{clip.rejection_reason}</p>
+        )}
+
+        {clip.has_file && (
+          <>
+            <video
+              controls
+              preload="metadata"
+              src={`/api/v1/clips/${clip.id}/video`}
+              className="mt-4 w-full rounded-md bg-black"
+            />
+            <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-4">
+              <Item
+                label="Duração"
+                value={clip.duration_ms === null ? "—" : formatClock(clip.duration_ms / 1000)}
+              />
+              <Item
+                label="Tamanho"
+                value={clip.size_bytes === null ? "—" : formatBytes(clip.size_bytes)}
+              />
+              <Item
+                label="Loudness"
+                value={
+                  qc?.integrated_lufs == null ? "—" : `${qc.integrated_lufs.toFixed(1)} LUFS`
+                }
+              />
+              <Item
+                label="Checagem técnica"
+                value={qc ? (qc.passed ? "Aprovada" : "Reprovada") : "—"}
+              />
+            </dl>
+            {qc && qc.problems.length > 0 && (
+              <ul className="mt-2 list-disc pl-5 text-sm text-down">
+                {qc.problems.map((problem) => (
+                  <li key={problem}>{problem}</li>
+                ))}
+              </ul>
+            )}
+            <div className="mt-3 flex flex-wrap gap-3">
+              <a
+                href={`/api/v1/clips/${clip.id}/video?download=true`}
+                className="rounded-md border border-border px-3 py-2 text-sm font-medium"
+              >
+                Baixar MP4
+              </a>
+            </div>
+          </>
+        )}
+
+        {clip.chapters.length > 0 && (
+          <div className="mt-4">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm text-muted">Capítulos para a descrição do YouTube</p>
+              <Button variant="secondary" onClick={copyChapters}>
+                {copied ? "Copiado" : "Copiar"}
+              </Button>
+            </div>
+            <pre className="mt-2 whitespace-pre-wrap rounded-md border border-border p-3 text-sm">
+              {clip.chapters_text}
+            </pre>
+          </div>
+        )}
+      </Card>
+    </section>
+  );
+}
+
+function Item({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-muted">{label}</dt>
+      <dd>{value}</dd>
+    </div>
+  );
+}

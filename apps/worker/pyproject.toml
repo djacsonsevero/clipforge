@@ -8,6 +8,7 @@ dependencies = [
     "clipforge-core",
     "clipforge-storage",
     "clipforge-transcription",
+    "clipforge-video",
     "clipforge-youtube",
     "httpx2>=2,<3",
 ]
@@ -17,6 +18,7 @@ clipforge-ai = { workspace = true }
 clipforge-core = { workspace = true }
 clipforge-storage = { workspace = true }
 clipforge-transcription = { workspace = true }
+clipforge-video = { workspace = true }
 clipforge-youtube = { workspace = true }
 
 [build-system]

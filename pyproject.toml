@@ -39,6 +39,7 @@ known-first-party = [
     "clipforge_storage",
     "clipforge_transcription",
     "clipforge_worker",
+    "clipforge_video",
     "clipforge_youtube",
 ]
 
@@ -55,6 +56,7 @@ files = [
     "packages/core/src",
     "packages/storage/src",
     "packages/transcription/src",
+    "packages/video/src",
     "packages/youtube/src",
 ]
 exclude = ["migrations/"]

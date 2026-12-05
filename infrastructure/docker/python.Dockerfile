@@ -26,6 +26,7 @@ COPY packages/ai/pyproject.toml packages/ai/pyproject.toml
 COPY packages/core/pyproject.toml packages/core/pyproject.toml
 COPY packages/storage/pyproject.toml packages/storage/pyproject.toml
 COPY packages/transcription/pyproject.toml packages/transcription/pyproject.toml
+COPY packages/video/pyproject.toml packages/video/pyproject.toml
 COPY packages/youtube/pyproject.toml packages/youtube/pyproject.toml
 
 FROM base AS api
@@ -40,14 +41,16 @@ CMD ["uvicorn", "clipforge_api.main:app", "--host", "0.0.0.0", "--port", "8000",
 
 FROM base AS worker
 RUN apt-get update \
-    && apt-get install --yes --no-install-recommends ffmpeg \
+    && apt-get install --yes --no-install-recommends ffmpeg fonts-montserrat fonts-inter \
     && rm -rf /var/lib/apt/lists/*
 RUN uv sync --frozen --no-dev --no-install-workspace --package clipforge-worker
 COPY packages/ai packages/ai
 COPY packages/core packages/core
 COPY packages/storage packages/storage
 COPY packages/transcription packages/transcription
+COPY packages/video packages/video
 COPY packages/youtube packages/youtube
+COPY assets/brand assets/brand
 COPY apps/worker apps/worker
 RUN uv sync --frozen --no-dev --package clipforge-worker
 USER clipforge
@@ -56,14 +59,16 @@ CMD ["celery", "-A", "clipforge_worker.app", "worker", "--queues", "default,ai,p
 FROM base AS test
 # Os testes de mídia usam o FFmpeg de verdade, com arquivos gerados na hora.
 RUN apt-get update \
-    && apt-get install --yes --no-install-recommends ffmpeg \
+    && apt-get install --yes --no-install-recommends ffmpeg fonts-montserrat fonts-inter \
     && rm -rf /var/lib/apt/lists/*
 RUN uv sync --frozen --all-packages --no-install-workspace
 COPY packages/ai packages/ai
 COPY packages/core packages/core
 COPY packages/storage packages/storage
 COPY packages/transcription packages/transcription
+COPY packages/video packages/video
 COPY packages/youtube packages/youtube
+COPY assets/brand assets/brand
 COPY apps/api apps/api
 COPY apps/worker apps/worker
 COPY tests tests

@@ -68,6 +68,19 @@ class VideoStatus(StrEnum):
     FAILED = "FAILED"
 
 
+class ClipStatus(StrEnum):
+    """Ciclo do corte, separado do vídeo-fonte (docs/adr/0005)."""
+
+    EDITING = "EDITING"
+    RENDERED = "RENDERED"
+    READY_FOR_REVIEW = "READY_FOR_REVIEW"
+    APPROVED = "APPROVED"
+    SCHEDULED = "SCHEDULED"
+    PUBLISHED = "PUBLISHED"
+    REJECTED = "REJECTED"
+    FAILED = "FAILED"
+
+
 class JobStatus(StrEnum):
     QUEUED = "QUEUED"
     RUNNING = "RUNNING"

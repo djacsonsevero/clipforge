@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     database_url: SecretStr
     redis_url: SecretStr
     media_root: Path = Path("/data/media")
+    # Identidades visuais dos canais (assets/brand), copiadas para a imagem do worker.
+    brand_assets_root: Path = Path("/app/assets/brand")
 
     # Só o worker recebe a chave; a API lê apenas os limites para exibi-los.
     youtube_api_key: SecretStr | None = None

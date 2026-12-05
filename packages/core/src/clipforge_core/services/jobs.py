@@ -11,9 +11,9 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from clipforge_core.db.session import get_session_factory
-from clipforge_core.domain.enums import JobStatus, VideoStatus
+from clipforge_core.domain.enums import ClipStatus, JobStatus, VideoStatus
 from clipforge_core.domain.relevance import DEFAULT_QUEUE_PRIORITY
-from clipforge_core.models import ProcessingJob, ProcessingLog, Source, SourceVideo
+from clipforge_core.models import Clip, ProcessingJob, ProcessingLog, Source, SourceVideo
 from clipforge_core.queue import QueueName, celery_app
 from clipforge_core.services.errors import NotFoundError
 
@@ -157,6 +157,12 @@ def fail_job(session: Session, job: ProcessingJob, error_type: str, message: str
             )
             .values(processing_status=VideoStatus.FAILED.value)
         )
+    if job.entity_type == "clip" and job.entity_id:
+        session.execute(
+            update(Clip)
+            .where(Clip.id == uuid.UUID(job.entity_id), Clip.status == ClipStatus.EDITING.value)
+            .values(status=ClipStatus.FAILED.value, rejection_reason=message)
+        )
 
 
 def mark_retrying(session: Session, job: ProcessingJob, error_type: str, message: str) -> None:
@@ -286,7 +292,7 @@ class ProgressReporter:
 
 def entity_labels(session: Session, items: Iterable[ProcessingJob]) -> dict[str, str]:
     """Nome legível da entidade de cada job: título do vídeo ou nome da fonte."""
-    ids: dict[str, set[uuid.UUID]] = {"video": set(), "source": set()}
+    ids: dict[str, set[uuid.UUID]] = {"video": set(), "source": set(), "clip": set()}
     for job in items:
         if job.entity_type in ids and job.entity_id:
             try:
@@ -306,4 +312,9 @@ def entity_labels(session: Session, items: Iterable[ProcessingJob]) -> dict[str,
             select(Source.id, Source.name).where(Source.id.in_(ids["source"]))
         ):
             labels[str(source_id)] = name
+    if ids["clip"]:
+        for clip_id, title in session.execute(
+            select(Clip.id, Clip.title).where(Clip.id.in_(ids["clip"]))
+        ):
+            labels[str(clip_id)] = title
     return labels

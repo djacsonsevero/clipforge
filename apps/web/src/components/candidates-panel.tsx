@@ -1,7 +1,9 @@
 "use client";
 
-import { Button, Card } from "@/components/ui";
-import type { Candidate, Candidates } from "@/lib/api";
+import Link from "next/link";
+import { useState } from "react";
+import { Button, Card, ErrorMessage } from "@/components/ui";
+import { api, type Candidate, type Candidates } from "@/lib/api";
 import {
   CANDIDATE_STATUS_LABELS,
   CLAIM_LABELS,
@@ -25,11 +27,13 @@ const STATUS_TONE: Record<string, string> = {
 export function CandidatesPanel({
   candidates,
   canAnalyze,
+  canRender,
   analyzing,
   onAnalyze,
 }: {
   candidates: Candidates | null;
   canAnalyze: boolean;
+  canRender: boolean;
   analyzing: boolean;
   onAnalyze: () => void;
 }) {
@@ -68,7 +72,7 @@ export function CandidatesPanel({
       )}
       <ul className="space-y-4">
         {proposed.map((item) => (
-          <CandidateItem key={item.id} candidate={item} />
+          <CandidateItem key={item.id} candidate={item} canRender={canRender} />
         ))}
       </ul>
       {others.length > 0 && (
@@ -78,7 +82,7 @@ export function CandidatesPanel({
           </summary>
           <ul className="mt-3 space-y-4">
             {others.map((item) => (
-              <CandidateItem key={item.id} candidate={item} />
+              <CandidateItem key={item.id} candidate={item} canRender={false} />
             ))}
           </ul>
         </details>
@@ -87,8 +91,22 @@ export function CandidatesPanel({
   );
 }
 
-function CandidateItem({ candidate }: { candidate: Candidate }) {
+function CandidateItem({ candidate, canRender }: { candidate: Candidate; canRender: boolean }) {
   const seconds = (candidate.end_ms - candidate.start_ms) / 1000;
+  const [renderState, setRenderState] = useState<"idle" | "sending" | "queued">("idle");
+  const [error, setError] = useState<string | null>(null);
+
+  async function renderVideo() {
+    setRenderState("sending");
+    setError(null);
+    try {
+      await api(`/discovery/candidates/${candidate.id}/render`, { method: "POST" });
+      setRenderState("queued");
+    } catch (err) {
+      setError((err as Error).message);
+      setRenderState("idle");
+    }
+  }
   return (
     <li className="rounded-md border border-border p-4 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -153,6 +171,24 @@ function CandidateItem({ candidate }: { candidate: Candidate }) {
               </li>
             ))}
           </ul>
+        </div>
+      )}
+      {canRender && candidate.status === "PROPOSED" && (
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          {renderState === "queued" ? (
+            <p className="text-up">
+              Vídeo na fila. Acompanhe em{" "}
+              <Link href="/cortes" className="underline">
+                Cortes
+              </Link>
+              .
+            </p>
+          ) : (
+            <Button onClick={renderVideo} disabled={renderState === "sending"}>
+              {renderState === "sending" ? "Enviando…" : "Gerar vídeo"}
+            </Button>
+          )}
+          <ErrorMessage message={error} />
         </div>
       )}
       <details className="mt-3">

@@ -197,6 +197,7 @@ export default function VideoDetailPage() {
               decision.allowed &&
               ["TRANSCRIBED", "CANDIDATES_FOUND"].includes(video.processing_status)
             }
+            canRender={isAdmin && decision.allowed && assets.some((item) => item.kind === "original")}
             analyzing={video.processing_status === "ANALYZING"}
             onAnalyze={analyze}
           />

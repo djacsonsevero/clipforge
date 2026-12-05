@@ -2,6 +2,11 @@
 
 import { useEffect, useState } from "react";
 import type { Job } from "@/lib/api";
+
+/** O que o componente precisa de um job: serve para a lista de jobs e para os cortes. */
+export type JobLike = Pick<Job, "status" | "started_at" | "progress" | "created_at"> & {
+  duration_ms?: number | null;
+};
 import { formatClock } from "@/lib/labels";
 
 const TICK_MS = 1_000;
@@ -27,7 +32,7 @@ function secondsBetween(from: string, to: number): number {
  * Duração de um job: relógio ao vivo e barra de progresso enquanto roda, tempo de espera
  * enquanto está na fila e a duração total depois de terminar.
  */
-export function JobProgress({ job }: { job: Job }) {
+export function JobProgress({ job }: { job: JobLike }) {
   const running = job.status === "RUNNING";
   const waiting = job.status === "QUEUED" || job.status === "RETRYING";
   const now = useNow(running || waiting);
@@ -86,7 +91,7 @@ export function JobProgress({ job }: { job: Job }) {
 
   return (
     <span className="font-mono tabular-nums">
-      {job.duration_ms === null ? "—" : formatClock(job.duration_ms / 1000)}
+      {job.duration_ms == null ? "—" : formatClock(job.duration_ms / 1000)}
     </span>
   );
 }

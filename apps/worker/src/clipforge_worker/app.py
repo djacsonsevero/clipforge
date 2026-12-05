@@ -15,6 +15,7 @@ celery_app.conf.include = [
     "clipforge_worker.tasks.discovery",
     "clipforge_worker.tasks.media",
     "clipforge_worker.tasks.ai",
+    "clipforge_worker.tasks.editing",
 ]
 
 # Um único ciclo decide tudo a partir do banco. Assim, nada se perde se o agendador ou a máquina

@@ -12,6 +12,7 @@ from clipforge_api.routers import (
     audit,
     auth,
     channel_profiles,
+    clips,
     discovery,
     health,
     jobs,
@@ -68,6 +69,7 @@ def create_app() -> FastAPI:
     app.include_router(discovery.router, prefix="/api/v1/discovery", tags=["discovery"])
     app.include_router(media.router, prefix="/api/v1/discovery", tags=["media"])
     app.include_router(ai.router, prefix="/api/v1", tags=["ai"])
+    app.include_router(clips.router, prefix="/api/v1", tags=["clips"])
     app.include_router(
         channel_profiles.router, prefix="/api/v1/channel-profiles", tags=["channel-profiles"]
     )
