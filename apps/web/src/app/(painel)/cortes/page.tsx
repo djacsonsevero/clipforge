@@ -3,7 +3,18 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { JobProgress } from "@/components/job-progress";
-import { Button, Card, ErrorMessage, Field, PageTitle, Select, StatusText } from "@/components/ui";
+import { useIsAdmin } from "@/components/session";
+import {
+  Button,
+  Card,
+  ErrorMessage,
+  Field,
+  Input,
+  PageTitle,
+  Select,
+  StatusText,
+  Textarea,
+} from "@/components/ui";
 import { api, type Clip } from "@/lib/api";
 import { CLIP_STATUS_LABELS, formatBytes, formatClock, formatDateTime } from "@/lib/labels";
 
@@ -66,14 +77,14 @@ export default function ClipsPage() {
       )}
       <div className="space-y-6">
         {clips?.map((clip) => (
-          <ClipCard key={clip.id} clip={clip} />
+          <ClipCard key={clip.id} clip={clip} onChanged={load} />
         ))}
       </div>
     </>
   );
 }
 
-function ClipCard({ clip }: { clip: Clip }) {
+function ClipCard({ clip, onChanged }: { clip: Clip; onChanged: () => void }) {
   const [copied, setCopied] = useState(false);
   const qc = clip.qc_report;
   const job = clip.last_job;
@@ -106,6 +117,9 @@ function ClipCard({ clip }: { clip: Clip }) {
         )}
         {clip.rejection_reason && (
           <p className="mt-3 text-sm text-down">{clip.rejection_reason}</p>
+        )}
+        {clip.reviewed_at && (
+          <p className="mt-1 text-sm text-muted">Revisado em {formatDateTime(clip.reviewed_at)}</p>
         )}
 
         {clip.has_thumbnail && (
@@ -236,8 +250,131 @@ function ClipCard({ clip }: { clip: Clip }) {
             </pre>
           </div>
         )}
+        {clip.status === "READY_FOR_REVIEW" && <ReviewForm clip={clip} onDone={onChanged} />}
+        {["READY_FOR_REVIEW", "REJECTED", "FAILED"].includes(clip.status) && (
+          <Regenerate clip={clip} onDone={onChanged} />
+        )}
       </Card>
     </section>
+  );
+}
+
+function ReviewForm({ clip, onDone }: { clip: Clip; onDone: () => void }) {
+  const options = clip.title_options.length > 0 ? clip.title_options : [clip.title];
+  const [title, setTitle] = useState(options[0]);
+  const [description, setDescription] = useState(clip.description ?? "");
+  const [synthetic, setSynthetic] = useState(false);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function send(path: string, body: unknown) {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/clips/${clip.id}/${path}`, { method: "POST", body });
+      onDone();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mt-6 space-y-4 border-t border-border pt-5">
+      <h3 className="font-medium">Revisão</h3>
+      <fieldset className="space-y-2 text-sm">
+        <legend className="mb-1 text-muted">Título</legend>
+        {options.map((option) => (
+          <label key={option} className="flex items-start gap-2">
+            <input
+              type="radio"
+              name={`titulo-${clip.id}`}
+              checked={title === option}
+              onChange={() => setTitle(option)}
+              className="mt-1"
+            />
+            {option}
+          </label>
+        ))}
+        <Input
+          aria-label="Título final"
+          maxLength={100}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+        />
+        <span className="block text-xs text-muted">{title.length}/100</span>
+      </fieldset>
+      <Field label="Descrição" hint={`${description.length}/5000`}>
+        <Textarea
+          rows={10}
+          maxLength={5000}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+        />
+      </Field>
+      <label className="flex items-start gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={synthetic}
+          onChange={(e) => setSynthetic(e.target.checked)}
+          className="mt-1"
+        />
+        O vídeo tem mídia sintética realista (pessoa, voz ou cena gerada por IA que pareça real).
+        Será declarado no upload.
+      </label>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          disabled={busy || !title.trim() || !description.trim()}
+          onClick={() =>
+            send("approve", { title, description, contains_synthetic_media: synthetic })
+          }
+        >
+          Aprovar
+        </Button>
+      </div>
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="min-w-64 flex-1">
+          <Field label="Motivo da rejeição">
+            <Input value={reason} maxLength={1000} onChange={(e) => setReason(e.target.value)} />
+          </Field>
+        </div>
+        <Button
+          variant="danger"
+          disabled={busy || !reason.trim()}
+          onClick={() => send("reject", { reason })}
+        >
+          Rejeitar
+        </Button>
+      </div>
+      <ErrorMessage message={error} />
+    </div>
+  );
+}
+
+function Regenerate({ clip, onDone }: { clip: Clip; onDone: () => void }) {
+  const isAdmin = useIsAdmin();
+  const [error, setError] = useState<string | null>(null);
+  if (!isAdmin) return null;
+
+  async function regenerate() {
+    setError(null);
+    try {
+      await api(`/discovery/candidates/${clip.candidate_id}/render`, { method: "POST" });
+      onDone();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-3">
+      <Button variant="secondary" onClick={regenerate}>
+        Gerar de novo
+      </Button>
+      <ErrorMessage message={error} />
+    </div>
   );
 }
 

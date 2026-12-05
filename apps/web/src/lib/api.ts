@@ -320,6 +320,8 @@ export type Clip = {
   title_options: string[];
   description: string | null;
   authenticity: { score: number; warnings: string[]; compared: number } | null;
+  contains_synthetic_media: boolean;
+  reviewed_at: string | null;
   last_job: ClipJob | null;
   created_at: string;
   updated_at: string;

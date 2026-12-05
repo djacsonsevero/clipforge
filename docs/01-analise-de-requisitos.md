@@ -1,6 +1,6 @@
 # 1. Análise de requisitos
 
-O ClipForge é uma linha de produção que transforma vídeos **cuja utilização está autorizada** em cortes verticais prontos para publicação: cerca de 10 por semana (2 por dia útil), com revisão humana por padrão e rastreabilidade de origem do começo ao fim.
+O ClipForge é uma linha de produção que transforma vídeos **cuja utilização está autorizada** em cortes longos e horizontais, de 12 a 35 minutos, prontos para publicação ([ADR-0010](adr/0010-cortes-longos-de-episodios-completos.md)): cerca de 10 por semana (2 por dia útil), com revisão humana por padrão e rastreabilidade de origem do começo ao fim.
 
 Prioridade de engenharia, na ordem definida para o produto: **funcionar → ser estável → ser automático → ser escalável**.
 

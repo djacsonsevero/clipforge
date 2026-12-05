@@ -78,6 +78,8 @@ export const ACTION_LABELS: Record<string, string> = {
   "channel_profile.created": "Criou perfil de canal",
   "channel_profile.updated": "Alterou perfil de canal",
   "clip.render_requested": "Pediu o vídeo de um corte",
+  "clip.approved": "Aprovou um corte",
+  "clip.rejected": "Rejeitou um corte",
 };
 
 export const VIDEO_STATUS_LABELS: Record<string, string> = {

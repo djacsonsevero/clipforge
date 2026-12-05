@@ -233,6 +233,12 @@ class Clip(TimestampMixin, Base):
     title_options: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     description: Mapped[str | None] = mapped_column(Text)
     authenticity: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # Revisão humana (docs/adr/0015). A declaração de mídia sintética vai junto no upload (E6).
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    contains_synthetic_media: Mapped[bool] = mapped_column(Boolean, server_default=false())
     rejection_reason: Mapped[str | None] = mapped_column(Text)
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")

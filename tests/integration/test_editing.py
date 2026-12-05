@@ -265,3 +265,40 @@ def test_render_rules(
     assert again.json()["clip_id"] == first.json()["clip_id"]
     assert clip_row(again.json()["clip_id"]).version == 2
     assert admin.post(f"/api/v1/discovery/candidates/{uuid.uuid4()}/render").status_code == 404
+
+
+def test_review_approves_or_rejects_with_audit(
+    admin: TestClient,
+    login: Callable[..., TestClient],
+    enqueued: list[ProcessingJob],
+    pipeline: FakeLLM,
+    tmp_path: Path,
+) -> None:
+    _, candidate_id = analyzed_candidate(admin, enqueued, tmp_path)
+    clip_id = admin.post(f"/api/v1/discovery/candidates/{candidate_id}/render").json()["clip_id"]
+    run_all(enqueued)
+    assert clip_row(clip_id).status == "READY_FOR_REVIEW"
+
+    reviewer = login(UserRole.REVIEWER)
+    approve = f"/api/v1/clips/{clip_id}/approve"
+    assert reviewer.post(approve, json={"title": "x" * 101, "description": "d"}).status_code == 422
+    assert reviewer.post(f"/api/v1/clips/{clip_id}/reject", json={"reason": ""}).status_code == 422
+    response = reviewer.post(
+        approve,
+        json={
+            "title": "  Um pastor,   uma decisão  ",
+            "description": "Descrição revisada.",
+            "contains_synthetic_media": True,
+        },
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["status"] == "APPROVED"
+    assert body["title"] == "Um pastor, uma decisão"
+    assert body["contains_synthetic_media"] is True
+    assert body["reviewed_at"] is not None
+    # Já aprovado: nem nova aprovação, nem nova renderização.
+    assert reviewer.post(approve, json={"title": "t", "description": "d"}).status_code == 409
+    assert admin.post(f"/api/v1/discovery/candidates/{candidate_id}/render").status_code == 409
+    events = admin.get("/api/v1/audit", params={"entity_id": clip_id}).json()["items"]
+    assert "clip.approved" in {event["action"] for event in events}

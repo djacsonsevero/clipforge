@@ -6,10 +6,10 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from clipforge_api.dependencies import AdminWriter, Authenticated, DbSession, client_ip
+from clipforge_api.dependencies import AdminWriter, Authenticated, DbSession, Writer, client_ip
 from clipforge_core.config import get_settings
 from clipforge_core.domain.editing import youtube_chapters
 from clipforge_core.domain.enums import ClipStatus
@@ -60,6 +60,8 @@ class ClipOut(BaseModel):
     title_options: list[str]
     description: str | None
     authenticity: dict[str, Any] | None
+    contains_synthetic_media: bool
+    reviewed_at: datetime | None
     last_job: ClipJobOut | None
     created_at: datetime
     updated_at: datetime
@@ -106,6 +108,8 @@ def _to_out(clip: Clip, video_title: str | None, job: ProcessingJob | None) -> C
         title_options=clip.title_options,
         description=clip.description,
         authenticity=clip.authenticity,
+        contains_synthetic_media=clip.contains_synthetic_media,
+        reviewed_at=clip.reviewed_at,
         last_job=ClipJobOut(
             id=job.id,
             status=job.status,
@@ -238,3 +242,48 @@ def clip_thumbnail(
         filename=f"capa-{clip.id}-v{clip.version}.jpg",
         content_disposition_type="attachment" if download else "inline",
     )
+
+
+class ApproveIn(BaseModel):
+    title: str = Field(min_length=1, max_length=100)
+    description: str = Field(min_length=1, max_length=5000)
+    contains_synthetic_media: bool = False
+
+
+class RejectIn(BaseModel):
+    reason: str = Field(min_length=1, max_length=1000)
+
+
+def _single(db: Any, clip: Clip) -> ClipOut:
+    titles = _video_titles(db, [clip])
+    last = _last_jobs(db, [clip.id])
+    return _to_out(clip, titles.get(clip.source_video_id), last.get(str(clip.id)))
+
+
+@router.post("/clips/{clip_id}/approve")
+def approve_clip(
+    clip_id: uuid.UUID, payload: ApproveIn, context: Writer, request: Request, db: DbSession
+) -> ClipOut:
+    """Revisor ou administrador: a aprovação humana que libera o corte para publicação."""
+    clip = editing.approve_clip(
+        db,
+        clip_id,
+        title=payload.title,
+        description=payload.description,
+        contains_synthetic_media=payload.contains_synthetic_media,
+        actor_id=context.user.id,
+        ip=client_ip(request),
+    )
+    db.commit()
+    return _single(db, clip)
+
+
+@router.post("/clips/{clip_id}/reject")
+def reject_clip(
+    clip_id: uuid.UUID, payload: RejectIn, context: Writer, request: Request, db: DbSession
+) -> ClipOut:
+    clip = editing.reject_clip(
+        db, clip_id, reason=payload.reason, actor_id=context.user.id, ip=client_ip(request)
+    )
+    db.commit()
+    return _single(db, clip)

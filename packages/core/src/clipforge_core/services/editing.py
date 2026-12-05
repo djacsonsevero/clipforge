@@ -2,6 +2,7 @@
 
 import uuid
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +31,8 @@ from clipforge_core.domain.enums import (
     LicenseType,
 )
 from clipforge_core.domain.metadata import (
+    MAX_DESCRIPTION_CHARS,
+    MAX_TITLE_CHARS,
     Credit,
     RecentClip,
     authenticity,
@@ -52,7 +55,7 @@ from clipforge_core.services.audit import record_audit
 from clipforge_core.services.channel_profiles import profile_for_source
 from clipforge_core.services.clip_selection import load_segments
 from clipforge_core.services.discovery import check_video_usage
-from clipforge_core.services.errors import ConflictError, NotFoundError
+from clipforge_core.services.errors import ConflictError, InvalidInputError, NotFoundError
 from clipforge_core.services.media import get_active_transcript, get_asset
 
 RENDER_CLIP_JOB = "media.render_clip"
@@ -403,3 +406,86 @@ def get_clip(session: Session, clip_id: uuid.UUID) -> Clip:
 
 def clip_for_candidate(session: Session, candidate_id: uuid.UUID) -> Clip | None:
     return session.scalar(select(Clip).where(Clip.candidate_id == candidate_id))
+
+
+# Revisão
+
+
+def _reviewable(session: Session, clip_id: uuid.UUID) -> Clip:
+    clip = session.scalar(select(Clip).where(Clip.id == clip_id).with_for_update())
+    if clip is None:
+        raise NotFoundError("Corte não encontrado.")
+    if clip.status != ClipStatus.READY_FOR_REVIEW.value:
+        raise ConflictError("Só um corte pronto para revisão pode ser aprovado ou rejeitado.")
+    return clip
+
+
+def approve_clip(
+    session: Session,
+    clip_id: uuid.UUID,
+    *,
+    title: str,
+    description: str,
+    contains_synthetic_media: bool,
+    actor_id: uuid.UUID,
+    ip: str | None,
+) -> Clip:
+    """Uma pessoa confere e aprova: só assim o corte segue para publicação (docs/adr/0015)."""
+    clip = _reviewable(session, clip_id)
+    if not check_video_usage(session, clip.source_video_id).allowed:
+        raise ConflictError("Este vídeo deixou de estar liberado para uso.")
+    if not (clip.qc_report or {}).get("passed") or clip.render_storage_key is None:
+        raise ConflictError("O corte não passou na checagem técnica.")
+    clean_title = clean_overlay_text(title, max_length=MAX_TITLE_CHARS + 1)
+    if not clean_title or len(clean_title) > MAX_TITLE_CHARS:
+        raise InvalidInputError(f"O título precisa ter de 1 a {MAX_TITLE_CHARS} caracteres.")
+    if not description.strip() or len(description) > MAX_DESCRIPTION_CHARS:
+        raise InvalidInputError(
+            f"A descrição precisa ter de 1 a {MAX_DESCRIPTION_CHARS} caracteres."
+        )
+    before = {"title": clip.title, "description": clip.description, "status": clip.status}
+    clip.title = clean_title
+    clip.description = description.strip()
+    clip.contains_synthetic_media = contains_synthetic_media
+    clip.status = advance_clip(ClipStatus.READY_FOR_REVIEW, ClipStatus.APPROVED).value
+    clip.reviewed_by = actor_id
+    clip.reviewed_at = datetime.now(UTC)
+    record_audit(
+        session,
+        action="clip.approved",
+        actor_id=actor_id,
+        entity_type="clip",
+        entity_id=clip.id,
+        before=before,
+        after={
+            "title": clip.title,
+            "description": clip.description,
+            "status": clip.status,
+            "contains_synthetic_media": contains_synthetic_media,
+        },
+        ip=ip,
+    )
+    return clip
+
+
+def reject_clip(
+    session: Session, clip_id: uuid.UUID, *, reason: str, actor_id: uuid.UUID, ip: str | None
+) -> Clip:
+    clip = _reviewable(session, clip_id)
+    clean_reason = clean_overlay_text(reason, max_length=1000)
+    if not clean_reason:
+        raise InvalidInputError("Informe o motivo da rejeição.")
+    clip.status = advance_clip(ClipStatus.READY_FOR_REVIEW, ClipStatus.REJECTED).value
+    clip.rejection_reason = clean_reason
+    clip.reviewed_by = actor_id
+    clip.reviewed_at = datetime.now(UTC)
+    record_audit(
+        session,
+        action="clip.rejected",
+        actor_id=actor_id,
+        entity_type="clip",
+        entity_id=clip.id,
+        after={"status": clip.status, "reason": clean_reason},
+        ip=ip,
+    )
+    return clip
