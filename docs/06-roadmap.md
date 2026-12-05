@@ -30,7 +30,7 @@ O ClipForge vai rodar na VPS do responsável, que já hospeda outras aplicaçõe
 
 1. **Levantamento antes de tudo, sem alterar nada:** o que já roda na VPS, portas ocupadas, proxy reverso existente, CPU, memória e disco livres, versão do Docker.
 2. **Isolamento:** projeto Compose próprio (`name: clipforge`, já configurado), redes e volumes próprios, comandos sempre com `-p clipforge`. O único serviço com porta é o Nginx, ligado só a `127.0.0.1`. Nada de `network_mode: host` nem de mexer em contêineres alheios.
-3. **Limites de recursos:** `cpus` e `mem_limit` por serviço, sobretudo no `worker-media`, já que a transcrição ocupa toda a CPU que encontrar. Os valores saem do levantamento do item 1.
+3. **Limites de recursos:** `cpus` e `mem_limit` por serviço, sobretudo no `worker-media`, já que a transcrição ocupa toda a CPU que encontrar. Os valores saem do levantamento do item 1. Referência medida em 05/12/2026: a transcrição de um episódio de 2 h usa cerca de 1,5 GB, e a renderização de 1080p mais 1 GB. O `worker-media` precisa de pelo menos 4 GB só para ele. Numa máquina de 8 GB, rodar testes ou builds ao lado de uma transcrição já fez o sistema encerrar o processo por falta de memória. Na VPS, não rodar a suíte de testes junto da produção.
 4. **Borda:** o proxy reverso da VPS encaminha o subdomínio para `127.0.0.1:8080`, com TLS (Let's Encrypt). Se não houver proxy, um Caddy ou Nginx do host faz esse papel.
 5. **DNS:** na zona do domínio na HostGator, um registro `A` para `clipforge` apontando para o IP da VPS. A HostGator só resolve o nome; o tráfego vai direto para a VPS.
 6. **Segredos:** o `.env` fica só na VPS, com permissão restrita, nunca no repositório.
