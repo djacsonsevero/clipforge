@@ -770,3 +770,43 @@ def test_database_refuses_invalid_segment_times(admin: TestClient) -> None:
         with pytest.raises(IntegrityError, match="end_after_start"):
             session.flush()
         session.rollback()
+
+
+# Prioridade na fila de mídia
+
+
+def set_relevance(video_id: str, score: int | None) -> None:
+    with get_session_factory()() as session, session.begin():
+        session.execute(
+            update(SourceVideo)
+            .where(SourceVideo.id == uuid.UUID(video_id))
+            .values(relevance_score=score)
+        )
+
+
+def job_priorities(video_id: str) -> dict[str, int]:
+    with get_session_factory()() as session:
+        rows = session.scalars(
+            select(ProcessingJob).where(ProcessingJob.entity_id == video_id)
+        ).all()
+        return {job.job_type: job.priority for job in rows}
+
+
+@pytest.mark.parametrize(("score", "priority"), [(92, 0), (None, 5), (15, 8)])
+def test_relevance_sets_the_priority_of_every_media_job(
+    admin: TestClient,
+    enqueued: list[ProcessingJob],
+    engine: FakeEngine,
+    tmp_path: Path,
+    score: int | None,
+    priority: int,
+) -> None:
+    _, video_id = new_video(admin)
+    set_relevance(video_id, score)
+    assert upload(admin, video_id, audio_bytes(tmp_path)).status_code == 202
+    assert enqueued[0].priority == priority
+    run_sent(enqueued)
+    assert job_priorities(video_id) == {
+        media.EXTRACT_AUDIO_JOB: priority,
+        media.TRANSCRIBE_JOB: priority,
+    }

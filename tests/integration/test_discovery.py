@@ -541,6 +541,108 @@ def test_refresh_does_not_release_a_video_of_a_blocked_source(admin: TestClient)
     assert videos_of(source_id)[0].processing_status == "REJECTED"
 
 
+# Radar de audiência
+
+
+MATURE = NOW - timedelta(days=30)
+
+
+def audience_catalog(channel: str, views: dict[str, int], **overrides: Any) -> FakeCatalog:
+    """Vídeos maduros de um canal só deste teste, para a mediana não misturar testes."""
+    return FakeCatalog(
+        [list(views)],
+        {
+            video_id: facts(
+                video_id,
+                channel_id=channel,
+                view_count=count,
+                published_at=MATURE,
+                **overrides,
+            )
+            for video_id, count in views.items()
+        },
+    )
+
+
+def by_id(source_id: str) -> dict[str, SourceVideo]:
+    return {video.source_video_id: video for video in videos_of(source_id)}
+
+
+BASE_VIEWS = {"v1": 100, "v2": 100, "v3": 100, "v4": 100, "v5": 100}
+
+
+def test_outlier_is_measured_against_its_own_channel(admin: TestClient) -> None:
+    channel = f"UC{uuid.uuid4().hex}"
+    source_id = authorized_source(admin)
+    catalog = audience_catalog(channel, {**BASE_VIEWS, "viral": 1000})
+    catalog.pages[0].append("novo")
+    catalog.videos["novo"] = facts("novo", channel_id=channel, view_count=5000)
+    run_discovery(source_id, catalog)
+
+    videos = by_id(source_id)
+    assert videos["viral"].view_count == 1000
+    assert videos["viral"].outlier_ratio == 10.0
+    assert videos["viral"].relevance_breakdown is not None
+    assert videos["viral"].relevance_breakdown["demand"] == 100
+    assert videos["v1"].outlier_ratio == 1.0
+    assert videos["viral"].relevance_score > videos["v1"].relevance_score
+    # Publicado ontem: as views ainda não são comparáveis.
+    assert videos["novo"].outlier_ratio is None
+    assert videos["novo"].relevance_breakdown is not None
+    assert videos["novo"].relevance_breakdown["demand"] is None
+
+
+def test_channel_baseline_is_shared_between_sources(admin: TestClient) -> None:
+    channel = f"UC{uuid.uuid4().hex}"
+    run_discovery(authorized_source(admin), audience_catalog(channel, BASE_VIEWS))
+    single = authorized_source(admin)
+    run_discovery(single, audience_catalog(channel, {"avulso": 300}))
+    assert by_id(single)["avulso"].outlier_ratio == 3.0
+
+
+def test_small_channel_gets_no_demand(admin: TestClient) -> None:
+    source_id = authorized_source(admin)
+    run_discovery(source_id, audience_catalog(f"UC{uuid.uuid4().hex}", {"a1": 100, "a2": 900}))
+    assert {video.outlier_ratio for video in videos_of(source_id)} == {None}
+
+
+def test_refresh_updates_views_and_ratio(admin: TestClient) -> None:
+    channel = f"UC{uuid.uuid4().hex}"
+    source_id = authorized_source(admin)
+    run_discovery(source_id, audience_catalog(channel, {**BASE_VIEWS, "subiu": 100}))
+    assert by_id(source_id)["subiu"].outlier_ratio == 1.0
+    clear_other_videos(source_id)
+    set_age(source_id, 26)
+
+    views = {**BASE_VIEWS, "subiu": 2000}
+    refresh(audience_catalog(channel, views))
+    video = by_id(source_id)["subiu"]
+    assert video.view_count == 2000
+    assert video.outlier_ratio == 20.0
+    assert video.relevance_breakdown is not None
+    assert video.relevance_breakdown["demand"] == 100
+
+
+def test_purge_removes_views_and_ratio(admin: TestClient) -> None:
+    source_id = authorized_source(admin)
+    run_discovery(source_id, audience_catalog(f"UC{uuid.uuid4().hex}", BASE_VIEWS))
+    assert all(video.outlier_ratio == 1.0 for video in videos_of(source_id))
+    clear_other_videos(source_id)
+    set_age(source_id, 30)
+    refresh(None)
+    for video in videos_of(source_id):
+        assert video.view_count is None
+        assert video.outlier_ratio is None
+
+
+def test_video_list_exposes_audience(admin: TestClient) -> None:
+    source_id = authorized_source(admin)
+    run_discovery(source_id, audience_catalog(f"UC{uuid.uuid4().hex}", BASE_VIEWS))
+    item = admin.get(VIDEOS, params={"source_id": source_id}).json()["items"][0]
+    assert item["view_count"] == 100
+    assert item["outlier_ratio"] == 1.0
+
+
 # Cota
 
 

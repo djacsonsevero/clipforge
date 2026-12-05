@@ -212,6 +212,7 @@ def test_get_videos_maps_fields_and_splits_batches() -> None:
                         },
                         "contentDetails": {"duration": "PT10M", "licensedContent": False},
                         "status": {"license": "creativeCommon"},
+                        "statistics": {"viewCount": "12345"},
                     }
                     for item in ids
                 ]
@@ -220,6 +221,7 @@ def test_get_videos_maps_fields_and_splits_batches() -> None:
 
     facts = make_client(handler).get_videos([f"id{index}" for index in range(120)])
     assert requested == [50, 50, 20]
+    assert facts[0].view_count == 12345
     first = facts[0]
     assert first.url == "https://www.youtube.com/watch?v=id0"
     assert first.duration_seconds == 600
@@ -305,3 +307,22 @@ def test_permanent_errors_never_expose_the_provider_response(
         client.get_videos(["a"])
     assert KEY not in caught.value.message
     assert "detalhe" not in caught.value.message
+
+
+def test_statistics_come_in_the_same_call() -> None:
+    parts: list[str] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        parts.append(request.url.params["part"])
+        return httpx2.Response(200, json={"items": [{"id": "a"}]})
+
+    make_client(handler).get_videos(["a"])
+    assert parts == ["snippet,contentDetails,status,statistics"]
+
+
+@pytest.mark.parametrize("statistics", [{}, {"viewCount": None}, {"viewCount": "oculto"}])
+def test_hidden_view_count_stays_empty(statistics: dict[str, object]) -> None:
+    client = make_client(
+        lambda _: httpx2.Response(200, json={"items": [{"id": "a", "statistics": statistics}]})
+    )
+    assert client.get_videos(["a"])[0].view_count is None
