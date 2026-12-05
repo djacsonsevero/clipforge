@@ -37,6 +37,12 @@ STALE_WAITING = timedelta(hours=1)
 # A fila de mídia atende um job por vez, e uma transcrição pode levar horas.
 STALE_WAITING_MEDIA = timedelta(hours=24)
 STALE_RUNNING_MARGIN = timedelta(minutes=2)
+# Job que informa progresso e para de avançar por este tempo foi encerrado no meio, por exemplo
+# por falta de memória: não precisa esperar o limite total, que na transcrição é de horas.
+STALE_PROGRESS = timedelta(minutes=20)
+STALLED_MESSAGE = (
+    "O job parou de avançar; o processo provavelmente foi encerrado (falta de memória?)."
+)
 
 
 def create_job(
@@ -215,14 +221,18 @@ def reap_stale_jobs(session: Session, *, now: datetime) -> int:
     ).all()
     reaped = 0
     for job in candidates:
+        message = "O job foi interrompido e não terminou."
         if job.status == JobStatus.RUNNING.value and job.started_at is not None:
             deadline = job.started_at + timedelta(seconds=job.timeout_seconds)
             stale = now > deadline + STALE_RUNNING_MARGIN
+            if not stale and job.progress is not None and job.progress < 1:
+                stale = now > job.updated_at + STALE_PROGRESS
+                message = STALLED_MESSAGE
         else:
             limit = STALE_WAITING_MEDIA if job.queue == QueueName.MEDIA.value else STALE_WAITING
             stale = now > job.updated_at + limit
         if stale:
-            fail_job(session, job, "STALE", "O job foi interrompido e não terminou.")
+            fail_job(session, job, "STALE", message)
             reaped += 1
     return reaped
 

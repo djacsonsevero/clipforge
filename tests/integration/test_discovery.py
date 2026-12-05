@@ -872,14 +872,14 @@ def test_expired_metadata_is_purged_even_without_key(admin: TestClient) -> None:
 # Ciclo de vida do job
 
 
-def queued_job(max_attempts: int = 3) -> ProcessingJob:
+def queued_job(max_attempts: int = 3, timeout_seconds: int = 60) -> ProcessingJob:
     with get_session_factory()() as session:
         job = jobs.create_job(
             session,
             job_type="teste.job",
             queue="default",
             idempotency_key=f"teste:{uuid.uuid4()}",
-            timeout_seconds=60,
+            timeout_seconds=timeout_seconds,
             max_attempts=max_attempts,
         )
         assert job is not None
@@ -1046,6 +1046,25 @@ def test_failed_work_rolls_back_partial_writes() -> None:
             .where(ProcessingJob.job_type == source_marker)
         )
     assert count == 0
+
+
+def test_job_that_stops_reporting_progress_is_closed_early() -> None:
+    stalled = queued_job(timeout_seconds=4 * 3600)
+    with get_session_factory()() as session:
+        assert jobs.claim_job(session, stalled.id, "tarefa") is not None
+        session.commit()
+    jobs.ProgressReporter(stalled.id)(0.3)
+    now = datetime.now(UTC)
+    with get_session_factory()() as session:
+        jobs.reap_stale_jobs(session, now=now + timedelta(minutes=10))
+        session.commit()
+    assert load_job(stalled.id).status == JobStatus.RUNNING.value
+    with get_session_factory()() as session:
+        jobs.reap_stale_jobs(session, now=now + timedelta(minutes=21))
+        session.commit()
+    job = load_job(stalled.id)
+    assert job.error_type == "STALE"
+    assert "parou de avançar" in (job.error_message or "")
 
 
 def test_stale_jobs_are_closed_and_recent_ones_are_kept() -> None:
