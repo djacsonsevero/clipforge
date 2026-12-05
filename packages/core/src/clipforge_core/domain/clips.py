@@ -53,6 +53,7 @@ TIERS = (
 
 SENTENCE_END = re.compile(r"[.!?…][\"'”»)\]]*$")
 NON_WORD = re.compile(r"[^\w]+")
+WORD_PART = re.compile(r"\w+")
 
 
 class DiscardReason(StrEnum):
@@ -83,7 +84,13 @@ def normalize_token(text: str) -> str:
 
 
 def tokens_of(text: str) -> list[str]:
-    return [token for token in (normalize_token(part) for part in text.split()) if token]
+    """Hífen e travessão separam palavras, como o espaço.
+
+    O Whisper transcreve pronomes ligados por hífen como palavras à parte ("disse" e "-lhes"),
+    e o modelo de linguagem os cita juntos ("disse-lhes"). Quebrar nos dois lados faz a mesma
+    fala casar, sem aceitar nenhuma palavra trocada.
+    """
+    return WORD_PART.findall(text.casefold())
 
 
 def flatten_words(segments: Sequence[TranscriptSegmentData]) -> list[Word]:
@@ -172,8 +179,13 @@ def find_quote(words: Sequence[Word], quote: str, start: int, end: int) -> Span 
     needle = tokens_of(quote)
     if not needle:
         return None
-    positions = [index for index in range(start, end) if words[index].token]
-    tokens = [words[index].token for index in positions]
+    # Uma palavra transcrita pode virar mais de um token; cada token lembra a palavra de origem.
+    positions: list[int] = []
+    tokens: list[str] = []
+    for index in range(start, end):
+        for token in tokens_of(words[index].text):
+            positions.append(index)
+            tokens.append(token)
     size = len(needle)
     for offset in range(len(tokens) - size + 1):
         if tokens[offset : offset + size] == needle:

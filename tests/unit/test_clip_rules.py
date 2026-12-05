@@ -132,6 +132,22 @@ def test_quote_outside_the_search_range_is_not_found() -> None:
     assert clips.find_quote(words, "Ninguém esperava o que", 20, len(words)) is None
 
 
+def test_hyphenated_pronouns_match_however_whisper_split_them() -> None:
+    # O Whisper costuma separar o pronome: "disse" e "-lhes".
+    split = make_words(["E Deus disse -lhes: frutificai e matou -o ali."])
+    joined = make_words(["E Deus disse-lhes: frutificai e matou-o ali."])
+    for words in (split, joined):
+        assert clips.find_quote(words, "Deus disse-lhes, Frutificai", 0, len(words)) is not None
+        assert clips.find_quote(words, "e matou-o", 0, len(words)) is not None
+        # Uma palavra trocada continua sem casar.
+        assert clips.find_quote(words, "Deus disse-nos, Frutificai", 0, len(words)) is None
+
+
+def test_dash_separates_words() -> None:
+    words = make_words(["E abençoou -o e disse — Bem dito seja Abrão."])
+    assert clips.find_quote(words, "e disse—Bem dito seja Abrão", 0, len(words)) is not None
+
+
 # Localização
 
 

@@ -7,7 +7,7 @@
 **Decisão.**
 
 1. **O modelo sugere, o código decide.** Regras ficam em `clipforge_core.domain.clips`, sem SDK nem banco. A resposta do modelo é tratada como texto não confiável:
-   - gancho, contexto, desenvolvimento (opcional) e conclusão precisam aparecer **literalmente** na transcrição, na ordem da fala. A comparação ignora caixa e pontuação, mas não acentos. Basta uma palavra trocada para o candidato ser **descartado**, e ele nem é guardado;
+   - gancho, contexto, desenvolvimento (opcional) e conclusão precisam aparecer **literalmente** na transcrição, na ordem da fala. A comparação ignora caixa e pontuação, mas não acentos, e quebra as palavras também em hífen e travessão: o Whisper transcreve "disse -lhes" e o modelo cita "disse-lhes", e as duas formas precisam casar. Basta uma palavra trocada para o candidato ser **descartado**, e ele nem é guardado;
    - os tempos saem das palavras transcritas, nunca da resposta. O corte recua até o início da frase (no máximo 10 s) e avança até o fim dela (no máximo 5 s), com uma folga de 150 ms e 300 ms que não invade a palavra vizinha;
    - só cortes contíguos e dentro de `CLIP_MIN_SECONDS`–`CLIP_MAX_SECONDS`.
 2. **Score híbrido** de 0 a 100. Semântica (25), retenção (25), completude (20) e emoção (15) vêm do modelo, limitadas à escala. A parte **linguística (15) é calculada pelo código**, a partir do ritmo da fala, da confiança da transcrição e das pausas longas. Completude abaixo de 50 descarta, porque um corte que não fecha a ideia frustra quem assiste; abaixo de `CLIP_MIN_SCORE` também descarta. Os descartados ficam registrados com o motivo, para calibrar o score com os dados de retenção da Fase 12.
@@ -37,6 +37,8 @@
 - O **score final de relevância** (A6), que combinaria o pré-score com os candidatos, fica para quando houver dados de retenção.
 - O adaptador **OpenAI ou local**.
 - A **tela de revisão** dos candidatos, que vem na Fase 10. Até lá, o painel mostra os candidatos no detalhe do vídeo.
+
+**Validação com vídeos de referência (05/12/2026).** Três leituras em domínio público da LibriVox (um sermão de Vieira e dois trechos de Gênesis, 64 minutos no total) geraram 35 sugestões, das quais 31 viraram cortes propostos, de 35 a 89 segundos, com notas de 63 a 81. Custo: US$ 0,75, cerca de US$ 0,25 por vídeo de 20 minutos com `claude-opus-5-5` e esforço `medium`. A primeira rodada descartou 19 citações corretas por causa dos pronomes ligados por hífen. A regra foi corrigida e a conferência foi refeita a partir do cache, sem novo gasto. Os erros que sobram são da transcrição, em nomes próprios ("meu kizedec" no lugar de Melquisedeque).
 
 **Consequências.**
 
