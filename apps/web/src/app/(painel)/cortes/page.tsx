@@ -115,7 +115,17 @@ function ClipCard({ clip }: { clip: Clip }) {
               preload="metadata"
               src={`/api/v1/clips/${clip.id}/video`}
               className="mt-4 w-full rounded-md bg-black"
-            />
+            >
+              {clip.has_captions && (
+                <track
+                  kind="subtitles"
+                  srcLang="pt"
+                  label="Português"
+                  src={`/api/v1/clips/${clip.id}/captions.vtt`}
+                  default
+                />
+              )}
+            </video>
             <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-4">
               <Item
                 label="Duração"
@@ -150,6 +160,14 @@ function ClipCard({ clip }: { clip: Clip }) {
               >
                 Baixar MP4
               </a>
+              {clip.has_captions && (
+                <a
+                  href={`/api/v1/clips/${clip.id}/captions.srt?download=true`}
+                  className="rounded-md border border-border px-3 py-2 text-sm font-medium"
+                >
+                  Baixar legenda (SRT)
+                </a>
+              )}
             </div>
           </>
         )}

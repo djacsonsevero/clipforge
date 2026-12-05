@@ -130,6 +130,8 @@ class RenderSpec:
     call_to_action: str | None = None
     disclaimer: str | None = None
     brand: Brand = field(default_factory=Brand)
+    # Capítulos no tempo do trecho principal, em segundos: (início, título).
+    chapters: Sequence[tuple[float, str]] = ()
 
     @property
     def main_seconds(self) -> float:
@@ -270,6 +272,26 @@ def _outro(texts: _Texts, spec: RenderSpec) -> list[str]:
     return _card(texts, spec, "outro", OUTRO_SECONDS, blocks)
 
 
+def _chapter_blocks(texts: _Texts, spec: RenderSpec, *, top: int) -> list[str]:
+    """O capítulo atual, abaixo do título, trocando conforme o vídeo avança."""
+    blocks = []
+    starts = [start for start, _ in spec.chapters]
+    for index, (start, title) in enumerate(spec.chapters):
+        end = starts[index + 1] if index + 1 < len(starts) else spec.main_seconds + 1
+        blocks.append(
+            _drawtext(
+                texts,
+                wrap_text(title, width=60, max_lines=1)[0] if title.strip() else " ",
+                font=_font("body"),
+                size=40,
+                color=spec.brand.color("accent"),
+                y=str(top),
+                enable=f"between(t,{start:.2f},{end:.2f})",
+            )
+        )
+    return blocks
+
+
 def _cut_parts(prefix: str, stream: str, segments: Sequence[Segment], kind: str) -> list[str]:
     """Separa cada trecho mantido e junta tudo de novo, sem os silêncios longos."""
     origin = segments[0].start_ms
@@ -347,8 +369,10 @@ def build_command(
         title_blocks = _lines(
             texts, title, font=title_font, size=60, color=brand.color("text"), top=200
         )
+        title_blocks += _chapter_blocks(texts, spec, top=200 + len(title) * 78 + 50)
+        # A fala normalizada tem amplitude baixa; a raiz cúbica deixa a onda visível.
         graph.append(
-            f"[awave]showwaves=s=1500x280:mode=cline:rate={FPS}:"
+            f"[awave]showwaves=s=1500x320:mode=cline:scale=cbrt:draw=full:rate={FPS}:"
             f"colors={brand.color('highlight')}[waves]"
         )
         graph.append(

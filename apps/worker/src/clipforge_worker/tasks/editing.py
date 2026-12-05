@@ -7,6 +7,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from clipforge_core.domain.editing import INTRO_MS
 from clipforge_core.models import Clip, ProcessingJob
 from clipforge_core.queue import celery_app
 from clipforge_core.services import editing, jobs
@@ -34,7 +35,29 @@ def _spec(plan: editing.RenderPlan, source: Path) -> RenderSpec:
         call_to_action=plan.call_to_action,
         disclaimer=plan.disclaimer,
         brand=Brand(colors=plan.brand_colors, icon=plan.brand_icon, name=plan.brand_name),
+        chapters=main_chapters(plan.chapters),
     )
+
+
+def main_chapters(chapters: list[dict[str, Any]]) -> list[tuple[float, str]]:
+    """Capítulos no tempo do trecho principal: o vídeo final começa com a abertura."""
+    result = []
+    for index, chapter in enumerate(chapters):
+        start = 0 if index == 0 else max(int(chapter.get("start_ms", 0)) - INTRO_MS, 0)
+        result.append((start / 1000, str(chapter.get("title", ""))))
+    return result
+
+
+def _write_captions(storage: Any, video_key: str, plan: editing.RenderPlan) -> dict[str, str]:
+    """SRT e VTT ao lado do MP4, com o mesmo nome; sem fala transcrita, não há legenda."""
+    if not plan.srt:
+        return {}
+    keys: dict[str, str] = {}
+    for extension, content in (("srt", plan.srt), ("vtt", plan.vtt)):
+        key = video_key.removesuffix(".mp4") + f".{extension}"
+        storage.path_for(key).write_text(content, encoding="utf-8")
+        keys[extension] = key
+    return keys
 
 
 def render_clip_work(session: Session, job: ProcessingJob) -> WorkResult:
@@ -76,11 +99,15 @@ def render_clip_work(session: Session, job: ProcessingJob) -> WorkResult:
     if not check_video_usage(session, clip.source_video_id).allowed:
         storage.delete(key)
         return WorkResult({"blocked_by_gate": "REVOKED_DURING_RENDER"}, skipped_reason="REVOKED")
+    captions = _write_captions(storage, key, plan)
     saved = editing.record_render(
         session,
         plan,
         editing.RenderedFile(
-            storage_key=key, sha256=sha256_of(target), size_bytes=target.stat().st_size
+            storage_key=key,
+            sha256=sha256_of(target),
+            size_bytes=target.stat().st_size,
+            captions=captions,
         ),
         qc,
     )

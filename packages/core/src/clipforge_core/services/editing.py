@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from clipforge_core.config import get_settings
+from clipforge_core.domain.captions import caption_cues, to_srt, to_vtt
 from clipforge_core.domain.clip_state import advance_clip
 from clipforge_core.domain.clips import flatten_words
 from clipforge_core.domain.editing import (
@@ -169,6 +170,8 @@ class RenderPlan:
     brand_icon: Path | None
     brand_name: str | None
     chapters: list[dict[str, Any]]
+    srt: str = ""
+    vtt: str = ""
     settings: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -214,6 +217,7 @@ def build_plan(session: Session, clip_id: uuid.UUID) -> RenderPlan:
     )
     program = clean_overlay_text(source.channel_name or source.name, max_length=80)
     unverified = any(claim.get("kind") in UNVERIFIED_KINDS for claim in candidate.claims)
+    cues = caption_cues(words, segments, offset_ms=INTRO_MS)
     return RenderPlan(
         clip_id=clip.id,
         video_id=video.id,
@@ -231,6 +235,8 @@ def build_plan(session: Session, clip_id: uuid.UUID) -> RenderPlan:
         brand_icon=_brand_icon(profile),
         brand_name=profile.name if profile else None,
         chapters=remap_chapters(candidate.chapters, clip.start_ms, segments, intro_ms=INTRO_MS),
+        srt=to_srt(cues),
+        vtt=to_vtt(cues),
         settings={
             "segments": len(segments),
             "removed_ms": (clip.end_ms - clip.start_ms) - output_duration_ms(segments),
@@ -249,6 +255,7 @@ class RenderedFile:
     storage_key: str
     sha256: str
     size_bytes: int
+    captions: dict[str, str] = field(default_factory=dict)
 
 
 def record_render(
@@ -261,6 +268,7 @@ def record_render(
     clip = session.scalar(select(Clip).where(Clip.id == plan.clip_id).with_for_update())
     assert clip is not None
     clip.render_storage_key = rendered.storage_key
+    clip.captions = rendered.captions
     clip.sha256 = rendered.sha256
     clip.size_bytes = rendered.size_bytes
     clip.width = qc.get("width")

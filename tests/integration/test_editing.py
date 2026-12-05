@@ -204,6 +204,16 @@ def test_candidate_becomes_a_branded_video_with_silence_removed(
     assert download.headers["content-disposition"].startswith("attachment")
     assert download.content[4:8] == b"ftyp"
 
+    vtt = admin.get(f"/api/v1/clips/{clip_id}/captions.vtt")
+    assert vtt.status_code == 200
+    assert vtt.text.startswith("WEBVTT")
+    srt = admin.get(f"/api/v1/clips/{clip_id}/captions.srt", params={"download": "true"}).text
+    first_cue = srt.split("\n\n")[0].splitlines()
+    # A primeira fala começa depois da abertura de 7 s.
+    assert first_cue[1].startswith("00:00:07,")
+    assert "Ninguém esperava" in srt
+    assert item["has_captions"] is True
+
     labels = admin.get("/api/v1/jobs", params={"entity_id": clip_id}).json()["items"]
     assert labels[0]["entity_label"] == clip.title
 

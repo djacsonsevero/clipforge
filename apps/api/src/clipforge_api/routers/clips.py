@@ -2,7 +2,7 @@
 
 import uuid
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse
@@ -54,6 +54,7 @@ class ClipOut(BaseModel):
     render_settings: dict[str, Any] | None
     rejection_reason: str | None
     has_file: bool
+    has_captions: bool
     last_job: ClipJobOut | None
     created_at: datetime
     updated_at: datetime
@@ -94,6 +95,7 @@ def _to_out(clip: Clip, video_title: str | None, job: ProcessingJob | None) -> C
         render_settings=clip.render_settings,
         rejection_reason=clip.rejection_reason,
         has_file=clip.render_storage_key is not None,
+        has_captions=bool(clip.captions),
         last_job=ClipJobOut(
             id=job.id,
             status=job.status,
@@ -178,5 +180,32 @@ def clip_video(
         path,
         media_type="video/mp4",
         filename=filename,
+        content_disposition_type="attachment" if download else "inline",
+    )
+
+
+CAPTION_TYPES = {"srt": "application/x-subrip", "vtt": "text/vtt"}
+
+
+@router.get("/clips/{clip_id}/captions.{fmt}")
+def clip_captions(
+    clip_id: uuid.UUID,
+    fmt: Literal["srt", "vtt"],
+    _: Authenticated,
+    db: DbSession,
+    download: bool = False,
+) -> FileResponse:
+    """Legenda em arquivo, no tempo do vídeo final: VTT para o player, SRT para o YouTube."""
+    clip = editing.get_clip(db, clip_id)
+    key = clip.captions.get(fmt)
+    if not key:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Este corte ainda não tem legenda.")
+    path = LocalStorage(get_settings().media_root).path_for(key)
+    if not path.is_file():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "O arquivo da legenda não foi encontrado.")
+    return FileResponse(
+        path,
+        media_type=CAPTION_TYPES[fmt],
+        filename=f"corte-{clip.id}-v{clip.version}.{fmt}",
         content_disposition_type="attachment" if download else "inline",
     )

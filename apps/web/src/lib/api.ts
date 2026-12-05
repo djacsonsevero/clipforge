@@ -314,6 +314,7 @@ export type Clip = {
   render_settings: Record<string, unknown> | null;
   rejection_reason: string | null;
   has_file: boolean;
+  has_captions: boolean;
   last_job: ClipJob | null;
   created_at: string;
   updated_at: string;

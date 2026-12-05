@@ -155,3 +155,21 @@ def test_measured_loudness_switches_to_linear_normalization(tmp_path: Path) -> N
     graph = (tmp_path / "filtros.txt").read_text(encoding="utf-8")
     assert "measured_I=-20.1" in graph
     assert "linear=true" in graph
+
+
+def test_current_chapter_is_shown_while_it_lasts(tmp_path: Path) -> None:
+    current = spec(tmp_path, chapters=[(0.0, "Começo"), (12.5, "Meio")])
+    build_command(current, tmp_path / "saida.mp4", tmp_path, measured=None)
+    graph = (tmp_path / "filtros.txt").read_text(encoding="utf-8")
+    assert "between(t,0.00,12.50)" in graph
+    assert "between(t,12.50,28.00)" in graph
+    assert "scale=cbrt" in graph
+    texts = [path.read_text(encoding="utf-8") for path in tmp_path.glob("texto-*.txt")]
+    assert "Meio" in texts
+
+
+def test_main_chapters_start_after_the_intro() -> None:
+    from clipforge_worker.tasks.editing import main_chapters
+
+    chapters = [{"title": "A", "start_ms": 0}, {"title": "B", "start_ms": 19_000}]
+    assert main_chapters(chapters) == [(0.0, "A"), (12.0, "B")]

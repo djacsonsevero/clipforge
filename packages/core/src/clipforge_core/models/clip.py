@@ -219,6 +219,8 @@ class Clip(TimestampMixin, Base):
     # Relatório da checagem técnica: resolução, codecs, duração e loudness medidos no arquivo.
     qc_report: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     render_settings: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # Legendas em arquivo ao lado do vídeo: {"srt": chave, "vtt": chave} (docs/adr/0012).
+    captions: Mapped[dict[str, str]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     rejection_reason: Mapped[str | None] = mapped_column(Text)
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")
