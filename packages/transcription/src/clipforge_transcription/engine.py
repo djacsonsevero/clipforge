@@ -2,7 +2,7 @@
 
 import math
 import wave
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -56,6 +56,23 @@ def convert_segment(raw: Any) -> TranscriptSegmentData | None:
     )
 
 
+HOTWORDS_MAX_CHARS = 400
+
+
+def hotwords(glossary: Sequence[str]) -> str | None:
+    """Termos do glossário numa dica curta: dica longa demais confunde o modelo."""
+    text = ""
+    for term in glossary:
+        clean = " ".join(term.split())
+        if not clean:
+            continue
+        candidate = f"{text}, {clean}" if text else clean
+        if len(candidate) > HOTWORDS_MAX_CHARS:
+            break
+        text = candidate
+    return text or None
+
+
 class FasterWhisperEngine:
     def __init__(self, *, model: str, device: str, compute_type: str) -> None:
         self.name = ENGINE_NAME
@@ -69,6 +86,7 @@ class FasterWhisperEngine:
         *,
         language: str | None,
         on_progress: Callable[[float], None] | None = None,
+        glossary: Sequence[str] = (),
     ) -> TranscriptResult:
         """Carrega o modelo a cada job: a memória, de alguns GB, volta ao sistema ao terminar."""
         from faster_whisper import WhisperModel
@@ -81,6 +99,8 @@ class FasterWhisperEngine:
             vad_filter=True,
             # Reduz a repetição em laço, um defeito conhecido do Whisper em trechos sem fala.
             condition_on_previous_text=False,
+            # Nomes e termos do perfil do canal, como dica de vocabulário (docs/adr/0011).
+            hotwords=hotwords(glossary),
         )
         # Os segmentos saem aos poucos: o fim de cada um, sobre a duração do áudio, é o avanço.
         total = float(getattr(info, "duration", 0) or 0)

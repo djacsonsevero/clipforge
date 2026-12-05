@@ -45,7 +45,9 @@ class SegmentsEngine:
     name = "falso"
     model = "teste"
 
-    def transcribe(self, audio: Path, *, language: str | None, on_progress: Any = None) -> Any:
+    def transcribe(
+        self, audio: Path, *, language: str | None, on_progress: Any = None, glossary: Any = ()
+    ) -> Any:
         return TranscriptResult(language="pt", segments=SEGMENTS)
 
 

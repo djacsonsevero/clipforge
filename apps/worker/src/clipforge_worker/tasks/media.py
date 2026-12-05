@@ -131,6 +131,7 @@ def transcribe_work(session: Session, job: ProcessingJob) -> WorkResult:
     if audio is None:
         raise MediaFileError("Vídeo sem áudio extraído.")
     language = media.transcription_language(session, video_id)
+    glossary = media.transcription_glossary(session, video_id)
     # Encerra a transação: a transcrição pode levar horas sem precisar de uma conexão presa.
     session.commit()
 
@@ -140,6 +141,7 @@ def transcribe_work(session: Session, job: ProcessingJob) -> WorkResult:
         build_storage().path_for(audio.storage_key),
         language=language,
         on_progress=jobs.ProgressReporter(job.id),
+        glossary=glossary,
     )
     elapsed = round(time.monotonic() - started)
     if not result.segments:

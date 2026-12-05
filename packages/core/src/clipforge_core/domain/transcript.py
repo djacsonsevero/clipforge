@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -37,6 +37,7 @@ class TranscriptionEngine(Protocol):
         *,
         language: str | None,
         on_progress: Callable[[float], None] | None = None,
+        glossary: Sequence[str] = (),
     ) -> TranscriptResult: ...
 
 

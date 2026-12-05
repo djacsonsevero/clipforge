@@ -3,7 +3,7 @@
 import itertools
 import subprocess
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -57,6 +57,7 @@ class FakeEngine:
     def __init__(self, segments: tuple[TranscriptSegmentData, ...] = (SEGMENT,)) -> None:
         self.segments = segments
         self.calls: list[tuple[Path, str | None]] = []
+        self.glossaries: list[list[str]] = []
 
     def transcribe(
         self,
@@ -64,8 +65,10 @@ class FakeEngine:
         *,
         language: str | None,
         on_progress: Callable[[float], None] | None = None,
+        glossary: Sequence[str] = (),
     ) -> TranscriptResult:
         self.calls.append((audio, language))
+        self.glossaries.append(list(glossary))
         if on_progress is not None:
             on_progress(0.5)
         assert audio.stat().st_size > 0
@@ -248,6 +251,7 @@ def test_uploaded_file_becomes_a_transcript_with_word_timestamps(
     assert transcribe_job["progress"] == 1.0
 
     assert engine.calls[0][1] == "pt"
+    assert engine.glossaries == [[]]  # sem perfil cadastrado neste banco de teste
     kinds = {asset.kind: asset for asset in assets_of(video_id)}
     original = kinds["original"]
     assert original.acquisition_method == "manual_upload"
@@ -389,7 +393,7 @@ def test_revocation_during_transcription_discards_the_result(
 
     class RevokingEngine(FakeEngine):
         def transcribe(
-            self, audio: Path, *, language: str | None, on_progress: Any = None
+            self, audio: Path, *, language: str | None, on_progress: Any = None, glossary: Any = ()
         ) -> TranscriptResult:
             revoke(admin, source)
             return super().transcribe(audio, language=language)
@@ -614,7 +618,7 @@ def test_transcribe_timeout_is_not_repeated(
 
     class SlowEngine(FakeEngine):
         def transcribe(
-            self, audio: Path, *, language: str | None, on_progress: Any = None
+            self, audio: Path, *, language: str | None, on_progress: Any = None, glossary: Any = ()
         ) -> TranscriptResult:
             raise SoftTimeLimitExceeded
 
@@ -906,3 +910,38 @@ def test_short_file_is_refused_as_not_a_full_episode(
     assert "episódio completo" in (job.error_message or "")
     assert video_status(video_id) == "FAILED"
     assert engine.calls == []
+
+
+def test_profile_glossary_reaches_the_transcription(
+    admin: TestClient, enqueued: list[ProcessingJob], engine: FakeEngine, tmp_path: Path
+) -> None:
+    created = admin.post(
+        "/api/v1/channel-profiles",
+        json={
+            "name": f"Glossário {uuid.uuid4().hex[:6]}",
+            "niche": "espiritualidade",
+            "glossary": ["Chico Xavier", "Allan Kardec"],
+        },
+    )
+    assert created.status_code == 201, created.text
+    source = admin.post(
+        SOURCES,
+        json={
+            "name": "Acervo",
+            "url": f"https://acervo.example/{uuid.uuid4().hex}",
+            "category": "SPIRITUALITY",
+            "channel_profile_id": created.json()["id"],
+        },
+    ).json()["id"]
+    admin.post(
+        f"{SOURCES}/{source}/permissions",
+        json={
+            "status": "AUTHORIZED",
+            "license_type": "OWN_CONTENT",
+            "permission_reference": REFERENCE,
+        },
+    )
+    _, video_id = new_video(admin, source)
+    assert upload(admin, video_id, audio_bytes(tmp_path)).status_code == 202
+    run_sent(enqueued)
+    assert engine.glossaries == [["Chico Xavier", "Allan Kardec"]]

@@ -31,6 +31,7 @@ from clipforge_core.models import (
 from clipforge_core.queue import QueueName
 from clipforge_core.services import clip_selection, jobs
 from clipforge_core.services.audit import record_audit
+from clipforge_core.services.channel_profiles import profile_for_source
 from clipforge_core.services.discovery import check_video_usage
 from clipforge_core.services.errors import ConflictError, InvalidInputError, NotFoundError
 from clipforge_core.services.sources import get_source_view
@@ -384,6 +385,13 @@ def create_transcribe_job(
     )
     assert job is not None
     return job
+
+
+def transcription_glossary(session: Session, video_id: uuid.UUID) -> list[str]:
+    """Nomes próprios e termos do perfil do canal, que o Whisper costuma errar."""
+    video = _get_video(session, video_id)
+    profile = profile_for_source(session, video.source_id)
+    return list(profile.glossary) if profile else []
 
 
 def transcription_language(session: Session, video_id: uuid.UUID) -> str | None:
