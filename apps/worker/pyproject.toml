@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Workers Celery do ClipForge"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "clipforge-ai",
     "clipforge-core",
     "clipforge-storage",
     "clipforge-transcription",
@@ -12,6 +13,7 @@ dependencies = [
 ]
 
 [tool.uv.sources]
+clipforge-ai = { workspace = true }
 clipforge-core = { workspace = true }
 clipforge-storage = { workspace = true }
 clipforge-transcription = { workspace = true }

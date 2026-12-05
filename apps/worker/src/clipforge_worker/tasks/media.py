@@ -14,7 +14,7 @@ from clipforge_core.domain.enums import AssetKind
 from clipforge_core.domain.transcript import TranscriptionEngine
 from clipforge_core.models import ProcessingJob, VideoAsset
 from clipforge_core.queue import celery_app
-from clipforge_core.services import media
+from clipforge_core.services import clip_selection, media
 from clipforge_core.services.errors import ConflictError
 from clipforge_core.services.media import BYTES_PER_GB, StoredFile
 from clipforge_storage import LocalStorage, sha256_of
@@ -142,13 +142,16 @@ def transcribe_work(session: Session, job: ProcessingJob) -> WorkResult:
         model=engine.model,
         processing_seconds=elapsed,
     )
+    # A seleção de cortes roda no worker que tem a chave da IA, na fila própria.
+    next_job = clip_selection.after_transcription(session, video_id, transcript.id, job)
     return WorkResult(
         {
             "segments": len(result.segments),
             "language": result.language,
             "processing_seconds": elapsed,
             "avg_confidence": transcript.avg_confidence,
-        }
+        },
+        next_jobs=[next_job] if next_job else [],
     )
 
 

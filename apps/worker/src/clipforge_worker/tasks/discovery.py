@@ -15,7 +15,7 @@ from clipforge_core.domain.catalog import CatalogPermanentError, VideoCatalog
 from clipforge_core.domain.enums import JobStatus
 from clipforge_core.models import ProcessingJob
 from clipforge_core.queue import celery_app
-from clipforge_core.services import discovery, jobs, scheduler_state
+from clipforge_core.services import clip_selection, discovery, jobs, scheduler_state
 from clipforge_core.services.quota import DbQuotaGuard, quota_status
 from clipforge_worker.runner import WorkResult, run_job
 from clipforge_youtube.client import YouTubeClient
@@ -85,6 +85,9 @@ def dispatch() -> dict[str, int]:
     configured = youtube_key() is not None
     with get_session_factory()() as session:
         created = discovery.dispatch_due_jobs(session, youtube_key_configured=configured)
+        created += clip_selection.dispatch_pending(
+            session, llm_configured=get_settings().anthropic_api_key is not None
+        )
         session.commit()
         for job in created:
             try:
