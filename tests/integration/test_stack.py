@@ -19,6 +19,7 @@ from clipforge_core.services.scheduler_state import read_tick
 pytestmark = pytest.mark.integration
 
 BASE_URL = os.environ.get("STACK_BASE_URL", "http://nginx:8080")
+TEST_LOGIN_DOMAIN = "teste-de-limite.invalid"
 
 
 @pytest.fixture
@@ -134,11 +135,18 @@ def test_migrations_upgrade_and_downgrade_on_a_clean_database() -> None:
 
 
 def test_login_rate_limit_returns_429(http: httpx2.Client) -> None:
-    """Um e-mail por tentativa: assim o 429 só pode vir do limite por IP, não do por conta."""
+    """Um e-mail por tentativa: assim o 429 só pode vir do limite por IP, não do por conta.
+
+    Este teste roda contra a pilha real e deixa tentativas falhas na auditoria. O domínio
+    reservado .invalid (RFC 2606) deixa claro, no painel, que elas vieram dos testes.
+    """
     statuses = {
         http.post(
             "/api/v1/auth/login",
-            json={"email": f"{uuid.uuid4().hex}@example.com", "password": "incorreta-123456"},
+            json={
+                "email": f"{uuid.uuid4().hex}@{TEST_LOGIN_DOMAIN}",
+                "password": "incorreta-123456",
+            },
         ).status_code
         for _ in range(15)
     }
