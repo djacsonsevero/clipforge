@@ -1,8 +1,10 @@
+import csv
+import io
 import uuid
 from datetime import UTC, date, datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel
 
 from clipforge_api import checks
@@ -113,6 +115,47 @@ def list_videos(
         offset=offset,
     )
     return VideoListOut(items=[_video_out(view) for view in views], total=total)
+
+
+@router.get("/videos/export.csv")
+def export_videos(
+    _: Authenticated,
+    db: DbSession,
+    source_id: uuid.UUID | None = None,
+    status: VideoStatus | None = None,
+    published_within_days: Annotated[int | None, Query(ge=1, le=3650)] = None,
+    order: service.VideoOrder = service.VideoOrder.VIEWS,
+) -> Response:
+    """Lista em CSV para pedir os arquivos ao criador: título, data, duração, views e link."""
+    views, _total = service.list_videos(
+        db,
+        source_id=source_id,
+        status=status,
+        published_within_days=published_within_days,
+        order=order,
+        limit=500,
+    )
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(["título", "publicado em", "duração (min)", "views", "canal", "link"])
+    for view in views:
+        video = view.video
+        writer.writerow(
+            [
+                video.title or video.source_video_id,
+                video.published_at.date().isoformat() if video.published_at else "",
+                round(video.duration_seconds / 60) if video.duration_seconds else "",
+                video.view_count if video.view_count is not None else "",
+                video.source_channel or "",
+                video.source_url,
+            ]
+        )
+    # BOM para o Excel reconhecer o UTF-8 e os acentos.
+    return Response(
+        content="\ufeff" + buffer.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="episodios.csv"'},
+    )
 
 
 @router.get("/videos/{video_id}")

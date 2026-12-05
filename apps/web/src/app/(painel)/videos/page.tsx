@@ -87,6 +87,12 @@ export default function VideosPage() {
     load();
   }, [load]);
 
+  const exportParams = new URLSearchParams({ order });
+  if (sourceId) exportParams.set("source_id", sourceId);
+  if (status) exportParams.set("status", status);
+  if (period) exportParams.set("published_within_days", period);
+  const exportUrl = `/api/v1/discovery/videos/export.csv?${exportParams}`;
+
   return (
     <>
       <PageTitle title="Vídeos" />
@@ -151,6 +157,13 @@ export default function VideosPage() {
           </Select>
         </Field>
       </div>
+
+      <p className="mb-4 text-sm">
+        <a href={exportUrl} className="underline">
+          Exportar esta lista em CSV
+        </a>
+        <span className="text-muted"> para pedir os arquivos dos episódios ao criador.</span>
+      </p>
 
       <ErrorMessage message={error} />
 

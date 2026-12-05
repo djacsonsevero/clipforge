@@ -200,6 +200,19 @@ def test_videos_can_be_filtered_by_age_and_ordered_by_views(admin: TestClient) -
     assert listed(order="recent", published_within_days=180) == ["novo", "medio"]
     assert admin.get(VIDEOS, params={"order": "inventada"}).status_code == 422
 
+    exported = admin.get(
+        f"{VIDEOS}/export.csv",
+        params={"source_id": source_id, "order": "views", "published_within_days": 180},
+    )
+    assert exported.status_code == 200
+    assert exported.headers["content-type"].startswith("text/csv")
+    rows = exported.content.decode("utf-8-sig").splitlines()
+    assert rows[0].startswith("título,")
+    assert [row.split(",")[-1] for row in rows[1:]] == [
+        "https://www.youtube.com/watch?v=medio",
+        "https://www.youtube.com/watch?v=novo",
+    ]
+
 
 # Portão de permissão
 
