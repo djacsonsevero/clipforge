@@ -1,0 +1,159 @@
+"use client";
+
+import { Button, Card } from "@/components/ui";
+import type { Candidate, Candidates } from "@/lib/api";
+import {
+  CANDIDATE_STATUS_LABELS,
+  CLAIM_LABELS,
+  DISCARD_LABELS,
+  formatDateTime,
+  formatTimestamp,
+  JOB_SKIP_LABELS,
+  JOB_STATUS_LABELS,
+  jobSummary,
+  MOMENT_LABELS,
+  SENSITIVITY_LABELS,
+  TIER_LABELS,
+} from "@/lib/labels";
+
+const STATUS_TONE: Record<string, string> = {
+  PROPOSED: "text-up",
+  DISCARDED: "text-muted",
+  BLOCKED: "text-down",
+};
+
+export function CandidatesPanel({
+  candidates,
+  canAnalyze,
+  analyzing,
+  onAnalyze,
+}: {
+  candidates: Candidates | null;
+  canAnalyze: boolean;
+  analyzing: boolean;
+  onAnalyze: () => void;
+}) {
+  const items = candidates?.items ?? [];
+  const proposed = items.filter((item) => item.status === "PROPOSED");
+  const others = items.filter((item) => item.status !== "PROPOSED");
+  const job = candidates?.last_job ?? null;
+
+  return (
+    <Card title="Cortes sugeridos">
+      <p className="mb-4 text-sm text-muted">
+        A IA sugere; o sistema confere cada citação na transcrição, calcula os tempos pelas
+        palavras e descarta o que não confere. Nada é publicado sem revisão.
+      </p>
+      {job && (
+        <p className="mb-4 text-sm text-muted">
+          Última análise: {JOB_STATUS_LABELS[job.status] ?? job.status}
+          {job.finished_at && ` em ${formatDateTime(job.finished_at)}`}
+          {job.status === "SUCCEEDED" && ` · ${jobSummary(job.result)}`}
+          {job.status === "SKIPPED" &&
+            job.error_type &&
+            ` · ${JOB_SKIP_LABELS[job.error_type] ?? job.error_type}`}
+          {job.error_message && ` · ${job.error_message}`}
+        </p>
+      )}
+      {canAnalyze && (
+        <div className="mb-4">
+          <Button variant="secondary" onClick={onAnalyze} disabled={analyzing}>
+            {analyzing ? "Analisando…" : items.length > 0 ? "Analisar de novo" : "Analisar agora"}
+          </Button>
+        </div>
+      )}
+      {items.length === 0 && !analyzing && (
+        <p className="text-sm text-muted">Nenhum corte sugerido ainda.</p>
+      )}
+      <ul className="space-y-4">
+        {proposed.map((item) => (
+          <CandidateItem key={item.id} candidate={item} />
+        ))}
+      </ul>
+      {others.length > 0 && (
+        <details className="mt-4">
+          <summary className="cursor-pointer text-sm text-muted">
+            {others.length} descartados ou bloqueados
+          </summary>
+          <ul className="mt-3 space-y-4">
+            {others.map((item) => (
+              <CandidateItem key={item.id} candidate={item} />
+            ))}
+          </ul>
+        </details>
+      )}
+    </Card>
+  );
+}
+
+function CandidateItem({ candidate }: { candidate: Candidate }) {
+  const seconds = Math.round((candidate.end_ms - candidate.start_ms) / 1000);
+  return (
+    <li className="rounded-md border border-border p-4 text-sm">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="font-medium">
+          {candidate.suggested_title ?? MOMENT_LABELS[candidate.moment_type]}
+        </span>
+        <span>
+          <span className="text-lg font-semibold">{candidate.score}</span>
+          <span className="text-muted"> · {TIER_LABELS[candidate.tier] ?? candidate.tier}</span>
+        </span>
+      </div>
+      <p className="mt-1 text-muted">
+        <span className="font-mono text-xs">
+          {formatTimestamp(candidate.start_ms)} → {formatTimestamp(candidate.end_ms)}
+        </span>{" "}
+        · {seconds} s · {MOMENT_LABELS[candidate.moment_type] ?? candidate.moment_type} ·{" "}
+        <span className={STATUS_TONE[candidate.status]}>
+          {CANDIDATE_STATUS_LABELS[candidate.status]}
+        </span>
+        {candidate.discard_reason &&
+          ` · ${DISCARD_LABELS[candidate.discard_reason] ?? candidate.discard_reason}`}
+      </p>
+      {candidate.requires_review && (
+        <p className="mt-2 font-medium text-down">
+          Revisão humana obrigatória:{" "}
+          {candidate.sensitivity_flags
+            .map((flag) => SENSITIVITY_LABELS[flag] ?? flag)
+            .join(", ")}
+        </p>
+      )}
+      <dl className="mt-3 space-y-2">
+        <Quote label="Gancho" text={candidate.hook} />
+        <Quote label="Contexto" text={candidate.setup} />
+        {candidate.development && <Quote label="Desenvolvimento" text={candidate.development} />}
+        <Quote label="Conclusão" text={candidate.payoff} />
+        <div>
+          <dt className="text-muted">Por que funciona</dt>
+          <dd>{candidate.reason}</dd>
+        </div>
+      </dl>
+      {candidate.claims.length > 0 && (
+        <div className="mt-3">
+          <p className="text-muted">Alegações no trecho (sem checagem de fatos)</p>
+          <ul className="mt-1 list-disc space-y-1 pl-5">
+            {candidate.claims.map((claim) => (
+              <li key={claim.text}>
+                “{claim.text}” — {CLAIM_LABELS[claim.kind] ?? claim.kind}
+                {claim.declared_as && ` (a IA classificou como ${CLAIM_LABELS[claim.declared_as]})`}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <details className="mt-3">
+        <summary className="cursor-pointer text-muted">Texto do corte</summary>
+        <p className="mt-2 whitespace-pre-wrap">{candidate.transcript_text}</p>
+      </details>
+    </li>
+  );
+}
+
+function Quote({ label, text }: { label: string; text: string }) {
+  return (
+    <div>
+      <dt className="text-muted">{label}</dt>
+      <dd>“{text}”</dd>
+    </div>
+  );
+}

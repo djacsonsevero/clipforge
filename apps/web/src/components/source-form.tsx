@@ -1,8 +1,8 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { Button, ErrorMessage, Field, Input, Select, Textarea } from "@/components/ui";
-import { api, type Source } from "@/lib/api";
+import { api, type ChannelProfile, type Source } from "@/lib/api";
 import { CATEGORY_LABELS } from "@/lib/labels";
 
 export function SourceForm({
@@ -21,8 +21,18 @@ export function SourceForm({
   const [language, setLanguage] = useState(source?.language ?? "pt-BR");
   const [interval, setInterval] = useState(source?.poll_interval_minutes ?? 360);
   const [notes, setNotes] = useState(source?.notes ?? "");
+  const [profileId, setProfileId] = useState(source?.channel_profile_id ?? "");
+  const [profiles, setProfiles] = useState<ChannelProfile[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    api<ChannelProfile[]>("/channel-profiles")
+      .then(setProfiles)
+      .catch(() => setProfiles([]));
+  }, []);
+
+  const fallback = profiles.find((profile) => profile.is_default);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -36,6 +46,7 @@ export function SourceForm({
       language,
       poll_interval_minutes: interval,
       notes: notes || null,
+      channel_profile_id: profileId || null,
     };
     try {
       const saved = await (source
@@ -80,6 +91,19 @@ export function SourceForm({
           value={interval}
           onChange={(e) => setInterval(Number(e.target.value))}
         />
+      </Field>
+      <Field
+        label="Perfil de canal"
+        hint="Guia a IA na escolha dos cortes. Em branco, vale o perfil padrão."
+      >
+        <Select value={profileId} onChange={(e) => setProfileId(e.target.value)}>
+          <option value="">{fallback ? `Padrão (${fallback.name})` : "Nenhum"}</option>
+          {profiles.map((profile) => (
+            <option key={profile.id} value={profile.id}>
+              {profile.name}
+            </option>
+          ))}
+        </Select>
       </Field>
       <div className="sm:col-span-2">
         <Field label="Observações">

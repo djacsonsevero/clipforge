@@ -99,6 +99,7 @@ export type Source = {
   language: string;
   poll_interval_minutes: number;
   notes: string | null;
+  channel_profile_id: string | null;
   last_polled_at: string | null;
   archived_at: string | null;
   created_at: string;
@@ -209,6 +210,72 @@ export type StorageStatus = {
   original_bytes: number;
   audio_bytes: number;
   original_count: number;
+};
+
+export type ChannelProfile = {
+  id: string;
+  name: string;
+  niche: string;
+  audience: string | null;
+  tone: string | null;
+  language: string;
+  editing_preset: string;
+  thumbnail_template: string;
+  glossary: string[];
+  avoid_topics: string[];
+  call_to_action: string | null;
+  posting_times: string[];
+  is_default: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type Claim = { text: string; kind: string; declared_as?: string };
+
+export type Candidate = {
+  id: string;
+  start_ms: number;
+  end_ms: number;
+  moment_type: string;
+  hook: string;
+  setup: string;
+  development: string | null;
+  payoff: string;
+  transcript_text: string;
+  score: number;
+  score_breakdown: Record<string, unknown>;
+  tier: string;
+  status: "PROPOSED" | "DISCARDED" | "BLOCKED";
+  discard_reason: string | null;
+  reason: string;
+  suggested_title: string | null;
+  claims: Claim[];
+  sensitivity_flags: string[];
+  requires_review: boolean;
+  channel_profile_id: string | null;
+  created_at: string;
+};
+
+export type SelectionJob = {
+  id: string;
+  status: string;
+  result: Record<string, unknown> | null;
+  error_type: string | null;
+  error_message: string | null;
+  finished_at: string | null;
+};
+
+export type Candidates = { items: Candidate[]; last_job: SelectionJob | null };
+
+export type AiSpend = {
+  model: string;
+  model_cheap: string;
+  today_usd: string;
+  month_usd: string;
+  daily_limit_usd: string;
+  monthly_limit_usd: string;
+  calls_today: number;
+  exhausted_reason: string | null;
 };
 
 /** O fetch não informa o progresso de um envio; em arquivos de horas, isso faz falta. */

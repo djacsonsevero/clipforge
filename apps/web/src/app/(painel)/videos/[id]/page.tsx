@@ -3,9 +3,18 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { CandidatesPanel } from "@/components/candidates-panel";
 import { useIsAdmin } from "@/components/session";
 import { Button, Card, ErrorMessage, Field, Input, PageTitle, StatusText } from "@/components/ui";
-import { api, type Asset, type Job, type Transcript, uploadFile, type Video } from "@/lib/api";
+import {
+  api,
+  type Asset,
+  type Candidates,
+  type Job,
+  type Transcript,
+  uploadFile,
+  type Video,
+} from "@/lib/api";
 import {
   DENIAL_LABELS,
   formatBytes,
@@ -20,7 +29,9 @@ import {
 } from "@/lib/labels";
 
 const POLL_INTERVAL_MS = 5_000;
-const IN_PROGRESS = new Set(["DOWNLOADING", "DOWNLOADED", "TRANSCRIBING"]);
+const IN_PROGRESS = new Set(["DOWNLOADING", "DOWNLOADED", "TRANSCRIBING", "ANALYZING"]);
+// Estados em que o vídeo já tem transcrição e pode ter cortes sugeridos.
+const TRANSCRIBED = new Set(["TRANSCRIBED", "ANALYZING", "CANDIDATES_FOUND"]);
 const LOW_CONFIDENCE = 0.5;
 const ACCEPTED_FILES = ".mp4,.mov,.m4v,.mkv,.webm,.avi,.mp3,.wav,.m4a,.flac,.ogg,.aac";
 
@@ -31,6 +42,7 @@ export default function VideoDetailPage() {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [job, setJob] = useState<Job | null>(null);
   const [transcript, setTranscript] = useState<Transcript | null>(null);
+  const [candidates, setCandidates] = useState<Candidates | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -43,8 +55,13 @@ export default function VideoDetailPage() {
       setVideo(loaded);
       setAssets(files);
       setJob(jobs.items[0] ?? null);
-      if (loaded.processing_status === "TRANSCRIBED") {
-        setTranscript(await api<Transcript>(`/discovery/videos/${id}/transcript?limit=500`));
+      if (TRANSCRIBED.has(loaded.processing_status)) {
+        const [text, cuts] = await Promise.all([
+          api<Transcript>(`/discovery/videos/${id}/transcript?limit=500`),
+          api<Candidates>(`/discovery/videos/${id}/candidates`),
+        ]);
+        setTranscript(text);
+        setCandidates(cuts);
       }
     } catch (err) {
       setError((err as Error).message);
@@ -67,6 +84,16 @@ export default function VideoDetailPage() {
     setError(null);
     try {
       await api(`/discovery/videos/${id}/retry`, { method: "POST" });
+      await load();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
+  async function analyze() {
+    setError(null);
+    try {
+      await api(`/discovery/videos/${id}/analyze`, { method: "POST" });
       await load();
     } catch (err) {
       setError((err as Error).message);
@@ -148,6 +175,19 @@ export default function VideoDetailPage() {
         </Card>
 
         {canReceive && <ReceiveFile videoId={id} onDone={load} />}
+
+        {TRANSCRIBED.has(video.processing_status) && (
+          <CandidatesPanel
+            candidates={candidates}
+            canAnalyze={
+              isAdmin &&
+              decision.allowed &&
+              ["TRANSCRIBED", "CANDIDATES_FOUND"].includes(video.processing_status)
+            }
+            analyzing={video.processing_status === "ANALYZING"}
+            onAnalyze={analyze}
+          />
+        )}
 
         {assets.length > 0 && (
           <Card title="Arquivos">

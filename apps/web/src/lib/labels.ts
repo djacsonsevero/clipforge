@@ -71,6 +71,9 @@ export const ACTION_LABELS: Record<string, string> = {
   "video.asset_uploaded": "Enviou arquivo",
   "video.asset_url_requested": "Pediu download por link",
   "video.retry_requested": "Pediu nova tentativa",
+  "video.analysis_requested": "Pediu análise de cortes",
+  "channel_profile.created": "Criou perfil de canal",
+  "channel_profile.updated": "Alterou perfil de canal",
 };
 
 export const VIDEO_STATUS_LABELS: Record<string, string> = {
@@ -102,11 +105,14 @@ export const JOB_TYPE_LABELS: Record<string, string> = {
   "media.download_asset": "Baixar arquivo do link",
   "media.extract_audio": "Extrair áudio",
   "media.transcribe": "Transcrever",
+  "ai.select_clips": "Selecionar cortes com IA",
 };
 
 export const JOB_SKIP_LABELS: Record<string, string> = {
   ...DENIAL_LABELS,
   PLATFORM_NOT_SUPPORTED: "A descoberta automática ainda só atende fontes do YouTube.",
+  LLM_NOT_CONFIGURED: "A chave da IA não está configurada no worker; o vídeo espera transcrito.",
+  BUDGET_EXCEEDED: "O limite de gasto com IA foi atingido; a análise volta quando ele renovar.",
 };
 
 export function jobSummary(result: Record<string, unknown> | null): string {
@@ -121,6 +127,10 @@ export function jobSummary(result: Record<string, unknown> | null): string {
     return `${result.segments} trechos em ${formatDuration(Number(result.processing_seconds))}`;
   }
   if ("blocked_by_gate" in result) return "Bloqueado pelo portão de permissão";
+  if ("proposed" in result) {
+    const cost = Number(result.cost_usd ?? 0);
+    return `${result.proposed} propostos de ${result.suggested} sugeridos · US$ ${cost.toFixed(4)}`;
+  }
   if ("duration_seconds" in result) return `Áudio de ${formatDuration(Number(result.duration_seconds))}`;
   if ("size_bytes" in result) return formatBytes(Number(result.size_bytes));
   return "—";
@@ -154,4 +164,72 @@ export function formatDuration(seconds: number | null): string {
 export function formatDateTime(value: string | null): string {
   if (!value) return "—";
   return new Date(value).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+}
+
+export const MOMENT_LABELS: Record<string, string> = {
+  REVELATION: "Revelação",
+  CONFLICT: "Conflito",
+  QUESTION: "Pergunta",
+  STORY: "História",
+  INSIGHT: "Ideia",
+  EXPLANATION: "Explicação",
+  EMOTION: "Emoção",
+  HUMOR: "Humor",
+  OTHER: "Outro",
+};
+
+export const TIER_LABELS: Record<string, string> = {
+  EXCELLENT: "Excelente",
+  VERY_GOOD: "Muito bom",
+  GOOD: "Bom",
+  ACCEPTABLE: "Aceitável",
+  BELOW_MINIMUM: "Abaixo do mínimo",
+};
+
+export const CANDIDATE_STATUS_LABELS: Record<string, string> = {
+  PROPOSED: "Proposto",
+  DISCARDED: "Descartado",
+  BLOCKED: "Bloqueado",
+};
+
+export const DISCARD_LABELS: Record<string, string> = {
+  INCOMPLETE: "Ideia incompleta",
+  LOW_SCORE: "Score abaixo do mínimo",
+  QUOTE_NOT_FOUND: "Citação não encontrada na transcrição",
+  QUOTE_TOO_SHORT: "Citação curta demais",
+  TOO_SHORT: "Curto demais",
+  TOO_LONG: "Longo demais",
+  DUPLICATE: "Repetido",
+};
+
+export const SENSITIVITY_LABELS: Record<string, string> = {
+  SEXUAL_CONTENT_MINORS: "Conteúdo sexual envolvendo menores",
+  SEXUAL_CONTENT: "Conteúdo sexual",
+  GRAPHIC_VIOLENCE: "Violência explícita",
+  HATE_SPEECH: "Discurso de ódio",
+  HARASSMENT: "Assédio",
+  SELF_HARM: "Automutilação",
+  DANGEROUS_ACTS: "Atos perigosos",
+  HEALTH_MISINFORMATION: "Desinformação de saúde",
+  PERSONAL_DATA: "Dados pessoais",
+};
+
+export const CLAIM_LABELS: Record<string, string> = {
+  CLAIM: "Alegação",
+  OPINION: "Opinião",
+  FACT: "Fato",
+  SPECULATION: "Especulação",
+  UNVERIFIED: "Não verificado",
+};
+
+export const EDITING_PRESET_LABELS: Record<string, string> = {
+  CLEAN: "Limpo",
+  DYNAMIC: "Dinâmico",
+  DOCUMENTARY: "Documental",
+  DEBATE: "Debate",
+  CONSPIRACY: "Mistério",
+};
+
+export function formatUsd(value: string | number): string {
+  return `US$ ${Number(value).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
 }

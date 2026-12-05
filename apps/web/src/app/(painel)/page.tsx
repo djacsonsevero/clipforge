@@ -1,3 +1,4 @@
+import { AiSpendPanel } from "@/components/ai-spend-panel";
 import { StoragePanel } from "@/components/storage-panel";
 import { SystemStatusPanel } from "@/components/system-status-panel";
 import { PageTitle } from "@/components/ui";
@@ -9,6 +10,9 @@ export default function StatusPage() {
       <SystemStatusPanel />
       <div className="mt-6">
         <StoragePanel />
+      </div>
+      <div className="mt-6">
+        <AiSpendPanel />
       </div>
     </div>
   );
