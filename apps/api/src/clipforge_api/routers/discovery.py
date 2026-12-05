@@ -32,6 +32,8 @@ class VideoOut(BaseModel):
     rejection_reason: str | None
     relevance_score: int | None
     relevance_breakdown: dict[str, Any] | None
+    view_count: int | None
+    outlier_ratio: float | None
     metadata_refreshed_at: datetime
     metadata_purged_at: datetime | None
     unavailable_at: datetime | None
@@ -78,6 +80,8 @@ def _video_out(view: VideoView) -> VideoOut:
         rejection_reason=video.rejection_reason,
         relevance_score=video.relevance_score,
         relevance_breakdown=video.relevance_breakdown,
+        view_count=video.view_count,
+        outlier_ratio=video.outlier_ratio,
         metadata_refreshed_at=video.metadata_refreshed_at,
         metadata_purged_at=video.metadata_purged_at,
         unavailable_at=video.unavailable_at,

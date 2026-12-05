@@ -132,6 +132,18 @@ export default function VideoDetailPage() {
             <Item label="Duração" value={formatDuration(video.duration_seconds)} />
             <Item label="Canal" value={video.source_channel ?? "—"} />
             <Item label="Origem" value={video.source_url} />
+            <Item
+              label="Views"
+              value={video.view_count === null ? "—" : video.view_count.toLocaleString("pt-BR")}
+            />
+            <Item
+              label="Audiência em relação ao canal"
+              value={
+                video.outlier_ratio === null
+                  ? "Ainda sem comparação"
+                  : `${video.outlier_ratio.toLocaleString("pt-BR")}× a mediana`
+              }
+            />
           </dl>
         </Card>
 

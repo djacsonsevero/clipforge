@@ -16,7 +16,39 @@ import {
 function scoreDetails(video: Video): string | undefined {
   const details = video.relevance_breakdown;
   if (!details) return undefined;
-  return `Tema ${details.theme} · Duração ${details.duration} · Novidade ${details.novelty} · Interesse ${details.interest}`;
+  const demand = details.demand ?? "sem dado";
+  return `Tema ${details.theme} · Demanda ${demand} · Duração ${details.duration} · Novidade ${details.novelty} · Interesse ${details.interest}`;
+}
+
+const views = new Intl.NumberFormat("pt-BR", { notation: "compact" });
+const ratio = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
+
+// Razão acima disto marca o vídeo como outlier no painel.
+const OUTLIER_HIGHLIGHT = 2;
+
+function Audience({ video }: { video: Video }) {
+  if (video.outlier_ratio === null) {
+    const reason =
+      video.view_count === null
+        ? "Sem contagem pública de views"
+        : "Vídeo recente ou canal com poucos vídeos para comparar";
+    return (
+      <span className="text-muted" title={reason}>
+        {video.view_count === null ? "—" : views.format(video.view_count)}
+      </span>
+    );
+  }
+  const outlier = video.outlier_ratio >= OUTLIER_HIGHLIGHT;
+  return (
+    <span title="Views divididas pela mediana dos vídeos do canal com mais de 14 dias">
+      <span className={outlier ? "font-medium text-up" : undefined}>
+        {ratio.format(video.outlier_ratio)}×
+      </span>
+      <span className="block text-xs text-muted">
+        {views.format(video.view_count ?? 0)} views
+      </span>
+    </span>
+  );
 }
 
 export default function VideosPage() {
@@ -114,6 +146,7 @@ export default function VideosPage() {
               <tr className="border-b border-border text-left text-muted">
                 <th className="px-4 py-3 font-medium">Pré-score</th>
                 <th className="px-4 py-3 font-medium">Vídeo</th>
+                <th className="px-4 py-3 font-medium">Audiência</th>
                 <th className="px-4 py-3 font-medium">Duração</th>
                 <th className="px-4 py-3 font-medium">Publicado</th>
                 <th className="px-4 py-3 font-medium">Licença</th>
@@ -139,6 +172,9 @@ export default function VideosPage() {
                             ? "Metadados expurgados por idade"
                             : "Acervo")}
                     </span>
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3">
+                    <Audience video={video} />
                   </td>
                   <td className="whitespace-nowrap px-4 py-3">
                     {formatDuration(video.duration_seconds)}

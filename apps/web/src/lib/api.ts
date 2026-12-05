@@ -134,6 +134,8 @@ export type Video = {
   rejection_reason: string | null;
   relevance_score: number | null;
   relevance_breakdown: Record<string, unknown> | null;
+  view_count: number | null;
+  outlier_ratio: number | null;
   metadata_refreshed_at: string;
   metadata_purged_at: string | null;
   unavailable_at: string | null;
