@@ -46,6 +46,8 @@ GOOD = {
     "moment_type": "STORY",
     "title": "A decisão que mudou o bairro",
     "summary": "Um pastor abre a igreja a todos, e o bairro nunca mais foi o mesmo.",
+    "thumbnail_text": "A decisão que mudou tudo",
+    "thumbnail_keyword": "decisão",
     "start_quote": "Ninguém esperava o que aconteceu",
     "end_quote": "a decisão mudou o bairro",
     "chapters": [

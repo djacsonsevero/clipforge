@@ -5,6 +5,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+import structlog
 from sqlalchemy.orm import Session
 
 from clipforge_core.domain.editing import INTRO_MS
@@ -13,13 +14,24 @@ from clipforge_core.queue import celery_app
 from clipforge_core.services import editing, jobs
 from clipforge_core.services.discovery import check_video_usage
 from clipforge_storage import sha256_of
-from clipforge_video import Brand, RenderSpec, has_motion_video, inspect_output, render
+from clipforge_video import (
+    Brand,
+    RenderSpec,
+    ThumbnailSpec,
+    has_motion_video,
+    inspect_output,
+    inspect_thumbnail,
+    render,
+    render_thumbnail,
+)
 from clipforge_worker.runner import WorkResult, run_job
 from clipforge_worker.tasks.media import _ensure_space, build_storage
 
 # Margem de folga para o arquivo final: um corte de 35 min em 1080p fica abaixo de 2 GB.
 RENDER_SPACE_BYTES = 2 * 1024**3
 QC_TIMEOUT_SECONDS = 1800
+THUMBNAIL_TIMEOUT_SECONDS = 120
+logger = structlog.get_logger(__name__)
 
 
 def _spec(plan: editing.RenderPlan, source: Path) -> RenderSpec:
@@ -58,6 +70,39 @@ def _write_captions(storage: Any, video_key: str, plan: editing.RenderPlan) -> d
         storage.path_for(key).write_text(content, encoding="utf-8")
         keys[extension] = key
     return keys
+
+
+def _thumbnail(
+    storage: Any, video_key: str, plan: editing.RenderPlan, spec: RenderSpec
+) -> str | None:
+    """A capa é um extra: se falhar, o corte segue sem ela e o motivo fica no log."""
+    key = video_key.removesuffix(".mp4") + ".jpg"
+    target = storage.path_for(key)
+    try:
+        with tempfile.TemporaryDirectory(prefix="capa-") as workdir:
+            render_thumbnail(
+                ThumbnailSpec(
+                    source=spec.source,
+                    has_video=spec.has_video,
+                    frame_at_seconds=plan.thumbnail_frame_ms / 1000,
+                    lines=plan.thumbnail_lines,
+                    program=plan.program,
+                    brand=spec.brand,
+                ),
+                target,
+                Path(workdir),
+                timeout=THUMBNAIL_TIMEOUT_SECONDS,
+            )
+        report = inspect_thumbnail(target)
+    except Exception:
+        logger.exception("thumbnail_failed", clip_id=str(plan.clip_id))
+        storage.delete(key)
+        return None
+    if not report["passed"]:
+        logger.warning("thumbnail_rejected", clip_id=str(plan.clip_id), problems=report["problems"])
+        storage.delete(key)
+        return None
+    return key
 
 
 def render_clip_work(session: Session, job: ProcessingJob) -> WorkResult:
@@ -100,6 +145,7 @@ def render_clip_work(session: Session, job: ProcessingJob) -> WorkResult:
         storage.delete(key)
         return WorkResult({"blocked_by_gate": "REVOKED_DURING_RENDER"}, skipped_reason="REVOKED")
     captions = _write_captions(storage, key, plan)
+    thumbnail_key = _thumbnail(storage, key, plan, spec)
     saved = editing.record_render(
         session,
         plan,
@@ -108,6 +154,7 @@ def render_clip_work(session: Session, job: ProcessingJob) -> WorkResult:
             sha256=sha256_of(target),
             size_bytes=target.stat().st_size,
             captions=captions,
+            thumbnail_key=thumbnail_key,
         ),
         qc,
     )

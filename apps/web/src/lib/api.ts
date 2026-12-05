@@ -315,6 +315,8 @@ export type Clip = {
   rejection_reason: string | null;
   has_file: boolean;
   has_captions: boolean;
+  has_thumbnail: boolean;
+  thumbnail_text: string | null;
   last_job: ClipJob | null;
   created_at: string;
   updated_at: string;

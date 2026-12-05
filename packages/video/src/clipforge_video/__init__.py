@@ -10,14 +10,18 @@ from clipforge_video.render import (
     measure_loudness,
     render,
 )
+from clipforge_video.thumbnail import ThumbnailSpec, inspect_thumbnail, render_thumbnail
 
 __all__ = [
     "Brand",
     "QcReport",
     "RenderError",
     "RenderSpec",
+    "ThumbnailSpec",
     "has_motion_video",
     "inspect_output",
+    "inspect_thumbnail",
     "measure_loudness",
     "render",
+    "render_thumbnail",
 ]

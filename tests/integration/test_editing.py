@@ -214,6 +214,14 @@ def test_candidate_becomes_a_branded_video_with_silence_removed(
     assert "Ninguém esperava" in srt
     assert item["has_captions"] is True
 
+    assert item["has_thumbnail"] is True
+    assert item["thumbnail_text"] == "A decisão que mudou tudo"
+    cover = admin.get(f"/api/v1/clips/{clip_id}/thumbnail.jpg")
+    assert cover.status_code == 200
+    assert cover.headers["content-type"] == "image/jpeg"
+    assert cover.content[:2] == bytes([0xFF, 0xD8])
+    assert len(cover.content) < 2 * 1024 * 1024
+
     labels = admin.get("/api/v1/jobs", params={"entity_id": clip_id}).json()["items"]
     assert labels[0]["entity_label"] == clip.title
 

@@ -214,6 +214,8 @@ class RawCandidate:
     moment_type: str
     title: str
     summary: str
+    thumbnail_text: str
+    thumbnail_keyword: str
     # Primeiras e últimas palavras do corte, copiadas da transcrição: são as âncoras.
     start_quote: str
     end_quote: str
@@ -234,6 +236,8 @@ class RawCandidate:
             moment_type=str(item.get("moment_type", MomentType.OTHER.value)),
             title=str(item.get("title", "")),
             summary=str(item.get("summary", "")),
+            thumbnail_text=str(item.get("thumbnail_text", "")),
+            thumbnail_keyword=str(item.get("thumbnail_keyword", "")),
             start_quote=str(item.get("start_quote", "")),
             end_quote=str(item.get("end_quote", "")),
             chapters=chapters,

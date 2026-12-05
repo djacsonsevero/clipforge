@@ -108,6 +108,17 @@ function ClipCard({ clip }: { clip: Clip }) {
           <p className="mt-3 text-sm text-down">{clip.rejection_reason}</p>
         )}
 
+        {clip.has_thumbnail && (
+          <div className="mt-4">
+            <p className="mb-2 text-sm text-muted">Capa (1280×720)</p>
+            <img
+              src={`/api/v1/clips/${clip.id}/thumbnail.jpg?v=${clip.version}`}
+              alt={`Capa: ${clip.thumbnail_text ?? clip.title}`}
+              className="w-full max-w-md rounded-md border border-border"
+            />
+          </div>
+        )}
+
         {clip.has_file && (
           <>
             <video
@@ -160,6 +171,14 @@ function ClipCard({ clip }: { clip: Clip }) {
               >
                 Baixar MP4
               </a>
+              {clip.has_thumbnail && (
+                <a
+                  href={`/api/v1/clips/${clip.id}/thumbnail.jpg?download=true`}
+                  className="rounded-md border border-border px-3 py-2 text-sm font-medium"
+                >
+                  Baixar capa
+                </a>
+              )}
               {clip.has_captions && (
                 <a
                   href={`/api/v1/clips/${clip.id}/captions.srt?download=true`}

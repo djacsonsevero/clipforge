@@ -55,6 +55,8 @@ class ClipOut(BaseModel):
     rejection_reason: str | None
     has_file: bool
     has_captions: bool
+    has_thumbnail: bool
+    thumbnail_text: str | None
     last_job: ClipJobOut | None
     created_at: datetime
     updated_at: datetime
@@ -96,6 +98,8 @@ def _to_out(clip: Clip, video_title: str | None, job: ProcessingJob | None) -> C
         rejection_reason=clip.rejection_reason,
         has_file=clip.render_storage_key is not None,
         has_captions=bool(clip.captions),
+        has_thumbnail=clip.thumbnail_storage_key is not None,
+        thumbnail_text=clip.thumbnail_text,
         last_job=ClipJobOut(
             id=job.id,
             status=job.status,
@@ -207,5 +211,24 @@ def clip_captions(
         path,
         media_type=CAPTION_TYPES[fmt],
         filename=f"corte-{clip.id}-v{clip.version}.{fmt}",
+        content_disposition_type="attachment" if download else "inline",
+    )
+
+
+@router.get("/clips/{clip_id}/thumbnail.jpg")
+def clip_thumbnail(
+    clip_id: uuid.UUID, _: Authenticated, db: DbSession, download: bool = False
+) -> FileResponse:
+    """A capa 1280x720, pronta para o upload no YouTube."""
+    clip = editing.get_clip(db, clip_id)
+    if clip.thumbnail_storage_key is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Este corte ainda não tem capa.")
+    path = LocalStorage(get_settings().media_root).path_for(clip.thumbnail_storage_key)
+    if not path.is_file():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "O arquivo da capa não foi encontrado.")
+    return FileResponse(
+        path,
+        media_type="image/jpeg",
+        filename=f"capa-{clip.id}-v{clip.version}.jpg",
         content_disposition_type="attachment" if download else "inline",
     )

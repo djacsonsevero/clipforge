@@ -29,6 +29,7 @@ from clipforge_core.domain.enums import (
     LicenseType,
 )
 from clipforge_core.domain.relevance import queue_priority
+from clipforge_core.domain.thumbnail import ThumbnailLine, thumbnail_lines, thumbnail_words
 from clipforge_core.models import (
     ChannelProfile,
     Clip,
@@ -172,6 +173,10 @@ class RenderPlan:
     chapters: list[dict[str, Any]]
     srt: str = ""
     vtt: str = ""
+    thumbnail_text: str = ""
+    thumbnail_lines: list[ThumbnailLine] = field(default_factory=list)
+    # Instante do arquivo original de onde sai o quadro da capa, quando há vídeo.
+    thumbnail_frame_ms: int = 0
     settings: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -218,6 +223,9 @@ def build_plan(session: Session, clip_id: uuid.UUID) -> RenderPlan:
     program = clean_overlay_text(source.channel_name or source.name, max_length=80)
     unverified = any(claim.get("kind") in UNVERIFIED_KINDS for claim in candidate.claims)
     cues = caption_cues(words, segments, offset_ms=INTRO_MS)
+    cover_words, keyword = thumbnail_words(
+        candidate.thumbnail_text or "", candidate.thumbnail_keyword or "", fallback_title=clip.title
+    )
     return RenderPlan(
         clip_id=clip.id,
         video_id=video.id,
@@ -237,6 +245,9 @@ def build_plan(session: Session, clip_id: uuid.UUID) -> RenderPlan:
         chapters=remap_chapters(candidate.chapters, clip.start_ms, segments, intro_ms=INTRO_MS),
         srt=to_srt(cues),
         vtt=to_vtt(cues),
+        thumbnail_text=" ".join(cover_words),
+        thumbnail_lines=thumbnail_lines(cover_words, keyword),
+        thumbnail_frame_ms=clip.start_ms + (clip.end_ms - clip.start_ms) // 3,
         settings={
             "segments": len(segments),
             "removed_ms": (clip.end_ms - clip.start_ms) - output_duration_ms(segments),
@@ -256,6 +267,7 @@ class RenderedFile:
     sha256: str
     size_bytes: int
     captions: dict[str, str] = field(default_factory=dict)
+    thumbnail_key: str | None = None
 
 
 def record_render(
@@ -269,6 +281,8 @@ def record_render(
     assert clip is not None
     clip.render_storage_key = rendered.storage_key
     clip.captions = rendered.captions
+    clip.thumbnail_storage_key = rendered.thumbnail_key
+    clip.thumbnail_text = plan.thumbnail_text if rendered.thumbnail_key else None
     clip.sha256 = rendered.sha256
     clip.size_bytes = rendered.size_bytes
     clip.width = qc.get("width")
