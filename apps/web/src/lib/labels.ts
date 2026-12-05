@@ -53,6 +53,9 @@ export const DENIAL_LABELS: Record<string, string> = {
   SHARE_ALIKE_NOT_ACCEPTED: "É preciso aceitar a obrigação de compartilhar pela mesma licença.",
   VIDEO_LICENSE_MISMATCH: "O vídeo não declara na plataforma a licença registrada para a fonte.",
   VIDEO_CLAIMED_BY_PARTNER: "O vídeo foi reivindicado por um parceiro de conteúdo do YouTube.",
+  CUT_CHANNEL: "O canal é de cortes: só episódios completos dos canais originais são usados.",
+  CUT_VIDEO: "O vídeo já é um corte: só episódios completos são usados.",
+  NOT_FULL_EPISODE: "O vídeo é curto demais para ser um episódio completo.",
 };
 
 export const ACTION_LABELS: Record<string, string> = {

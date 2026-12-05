@@ -134,6 +134,13 @@ export default function VideoDetailPage() {
           {decision.reason && (
             <p className="mt-1 text-sm text-muted">{DENIAL_LABELS[decision.reason]}</p>
           )}
+          {video.processing_status === "REJECTED" &&
+            video.rejection_reason &&
+            video.rejection_reason !== decision.reason && (
+              <p className="mt-1 text-sm text-muted">
+                {DENIAL_LABELS[video.rejection_reason] ?? video.rejection_reason}
+              </p>
+            )}
           {job && (
             <p className="mt-2 text-sm text-muted">
               {JOB_TYPE_LABELS[job.job_type] ?? job.job_type}:{" "}

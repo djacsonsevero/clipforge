@@ -2,7 +2,7 @@
 
 Plataforma que automatiza a produção de vídeos curtos para o YouTube a partir de conteúdo **cuja utilização está autorizada**, com origem rastreada, controle de qualidade e revisão humana por padrão. Meta operacional: cerca de 10 vídeos por semana.
 
-**Estado atual:** Fases 1 a 5 de 13 concluídas. Já há login, papéis, auditoria, cadastro de fontes, portão de permissão, descoberta automática de vídeos do YouTube (só metadados), radar de audiência (quanto cada vídeo rendeu em relação ao próprio canal), recebimento de arquivos, transcrição com tempo por palavra e **seleção de cortes por IA** guiada por perfil de canal, com cada citação conferida na transcrição e limite de gasto. Para a seleção funcionar, defina `ANTHROPIC_API_KEY` no `.env`. Ainda não há edição nem publicação. Veja o [roadmap](docs/06-roadmap.md).
+**Estado atual:** Fases 1 a 5 de 13 concluídas. Já há login, papéis, auditoria, cadastro de fontes, portão de permissão, descoberta automática de vídeos do YouTube (só metadados), radar de audiência (quanto cada vídeo rendeu em relação ao próprio canal), recebimento de arquivos, transcrição com tempo por palavra e **seleção de cortes longos por IA** (12 a 35 minutos, só de episódios completos dos canais originais, nunca de canais de cortes), guiada por perfil de canal, com início, fim e capítulos conferidos na transcrição e limite de gasto. Para a seleção funcionar, defina `ANTHROPIC_API_KEY` no `.env`. Ainda não há edição nem publicação. Veja o [roadmap](docs/06-roadmap.md).
 
 ## Início rápido
 

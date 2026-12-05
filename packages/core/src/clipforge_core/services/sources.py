@@ -16,6 +16,7 @@ from clipforge_core.domain.enums import (
     SourceCategory,
     SourcePlatform,
 )
+from clipforge_core.domain.origin import looks_like_cut_channel
 from clipforge_core.domain.permissions import (
     LICENSE_RULES,
     PermissionDecision,
@@ -213,10 +214,23 @@ def _fields_snapshot(source: Source) -> dict[str, Any]:
     }
 
 
+CUT_CHANNEL_MESSAGE = (
+    "Isto parece um canal de cortes. Cadastre o canal original do podcast ou do programa: "
+    "os cortes saem só de episódios completos."
+)
+
+
+def ensure_original_channel(fields: SourceFields) -> None:
+    """Canal de cortes nunca é fonte (docs/adr/0010)."""
+    if looks_like_cut_channel(fields.name, fields.channel_name, fields.url):
+        raise InvalidInputError(CUT_CHANNEL_MESSAGE)
+
+
 def create_source(
     session: Session, fields: SourceFields, *, actor_id: uuid.UUID, ip: str | None
 ) -> SourceView:
     """Toda fonte nasce PENDING: autorizar é um ato separado, com fundamento registrado."""
+    ensure_original_channel(fields)
     ensure_profile_exists(session, fields.channel_profile_id)
     source = Source(
         id=uuid.uuid4(),
@@ -265,6 +279,7 @@ def update_source(
     ip: str | None,
 ) -> SourceView:
     source = _active_source(session, source_id)
+    ensure_original_channel(fields)
     ensure_profile_exists(session, fields.channel_profile_id)
     before = _fields_snapshot(source)
     url_changed = fields.url != source.url

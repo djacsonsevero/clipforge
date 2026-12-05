@@ -232,6 +232,8 @@ export type ChannelProfile = {
   updated_at: string;
 };
 
+export type Chapter = { title: string; start_ms: number; quote: string };
+
 export type Claim = { text: string; kind: string; declared_as?: string };
 
 export type Candidate = {
@@ -240,9 +242,11 @@ export type Candidate = {
   end_ms: number;
   moment_type: string;
   hook: string;
-  setup: string;
+  setup: string | null;
   development: string | null;
   payoff: string;
+  summary: string | null;
+  chapters: Chapter[];
   transcript_text: string;
   score: number;
   score_breakdown: Record<string, unknown>;

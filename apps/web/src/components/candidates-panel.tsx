@@ -6,8 +6,8 @@ import {
   CANDIDATE_STATUS_LABELS,
   CLAIM_LABELS,
   DISCARD_LABELS,
+  formatClock,
   formatDateTime,
-  formatTimestamp,
   JOB_SKIP_LABELS,
   JOB_STATUS_LABELS,
   jobSummary,
@@ -41,8 +41,9 @@ export function CandidatesPanel({
   return (
     <Card title="Cortes sugeridos">
       <p className="mb-4 text-sm text-muted">
-        A IA sugere; o sistema confere cada citação na transcrição, calcula os tempos pelas
-        palavras e descarta o que não confere. Nada é publicado sem revisão.
+        A IA propõe assuntos completos de 12 a 35 minutos; o sistema confere o início, o fim e os
+        capítulos na transcrição, calcula os tempos pelas palavras e descarta o que não confere.
+        Nada é publicado sem revisão.
       </p>
       {job && (
         <p className="mb-4 text-sm text-muted">
@@ -87,7 +88,7 @@ export function CandidatesPanel({
 }
 
 function CandidateItem({ candidate }: { candidate: Candidate }) {
-  const seconds = Math.round((candidate.end_ms - candidate.start_ms) / 1000);
+  const seconds = (candidate.end_ms - candidate.start_ms) / 1000;
   return (
     <li className="rounded-md border border-border p-4 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -101,9 +102,10 @@ function CandidateItem({ candidate }: { candidate: Candidate }) {
       </div>
       <p className="mt-1 text-muted">
         <span className="font-mono text-xs">
-          {formatTimestamp(candidate.start_ms)} → {formatTimestamp(candidate.end_ms)}
+          {formatClock(candidate.start_ms / 1000)} → {formatClock(candidate.end_ms / 1000)}
         </span>{" "}
-        · {seconds} s · {MOMENT_LABELS[candidate.moment_type] ?? candidate.moment_type} ·{" "}
+        · duração <span className="font-mono">{formatClock(seconds)}</span> ·{" "}
+        {MOMENT_LABELS[candidate.moment_type] ?? candidate.moment_type} ·{" "}
         <span className={STATUS_TONE[candidate.status]}>
           {CANDIDATE_STATUS_LABELS[candidate.status]}
         </span>
@@ -118,16 +120,28 @@ function CandidateItem({ candidate }: { candidate: Candidate }) {
             .join(", ")}
         </p>
       )}
+      {candidate.summary && <p className="mt-3">{candidate.summary}</p>}
       <dl className="mt-3 space-y-2">
-        <Quote label="Gancho" text={candidate.hook} />
-        <Quote label="Contexto" text={candidate.setup} />
-        {candidate.development && <Quote label="Desenvolvimento" text={candidate.development} />}
-        <Quote label="Conclusão" text={candidate.payoff} />
+        <Quote label="Abertura" text={candidate.hook} />
+        <Quote label="Fechamento" text={candidate.payoff} />
         <div>
           <dt className="text-muted">Por que funciona</dt>
           <dd>{candidate.reason}</dd>
         </div>
       </dl>
+      {candidate.chapters.length > 0 && (
+        <div className="mt-3">
+          <p className="text-muted">Capítulos (prontos para a descrição do YouTube)</p>
+          <ol className="mt-1 space-y-0.5">
+            {candidate.chapters.map((chapter) => (
+              <li key={`${chapter.start_ms}-${chapter.title}`}>
+                <span className="font-mono text-xs">{formatClock(chapter.start_ms / 1000)}</span>{" "}
+                {chapter.title}
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
       {candidate.claims.length > 0 && (
         <div className="mt-3">
           <p className="text-muted">Alegações no trecho (sem checagem de fatos)</p>

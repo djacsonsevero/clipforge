@@ -58,7 +58,7 @@ stateDiagram-v2
 | 3 | `media.extract_audio` | media | **portão** + vídeo → validação do arquivo e WAV 16 kHz mono | 15 min | 2 |
 | 4 | `media.transcribe` | media | **portão** + áudio → segmentos e palavras; **portão** de novo antes de gravar | 4 h | 2, mas estourar o tempo não repete |
 | 5–6 | `ai.select_clips` | ai | **portão** + transcrição → blocos → `clip_candidates` conferidos; **portão** de novo antes de gravar. Sem chave ou sem orçamento, é pulado e o vídeo espera transcrito | 30 min | 3 |
-| 7 | `render_clip` | media | **portão** → MP4 1080×1920 | 30 min | 2 |
+| 7 | `render_clip` | media | **portão** → MP4 1920×1080 (16:9) | 60 min | 2 |
 | 8 | `generate_caption` | media | palavras → SRT, VTT, ASS | 5 min | 2 |
 | 9 | `generate_thumbnail` | media | quadro + conceito → imagem | 5 min | 2 |
 | 10 | `generate_metadata` | default | corte → 5 títulos, descrição, créditos, hashtags | 5 min | 3 |
@@ -76,7 +76,7 @@ Todo job grava uma linha em `processing_jobs` com status, tentativa, prioridade,
 
 ## 4.4 Seleção de cortes
 
-A implementação e os limites estão no [ADR-0009](adr/0009-selecao-de-cortes-com-ia.md).
+A implementação e os limites estão no [ADR-0009](adr/0009-selecao-de-cortes-com-ia.md), e o formato longo no [ADR-0010](adr/0010-cortes-longos-de-episodios-completos.md): a IA lê o episódio inteiro, em janelas de 2 horas, e propõe assuntos completos de 12 a 35 minutos, ancorados no início e no fim por citação literal, com capítulos também conferidos. Os passos abaixo descrevem a conferência, comum aos dois formatos.
 
 1. **Pré-segmentação determinística.** Divide a transcrição em blocos de cerca de 6 minutos, com 1 minuto de sobreposição, terminando em fim de segmento. Acima de `ANALYSIS_MAX_BLOCKS`, um modelo barato faz a triagem dos blocos mais promissores.
 2. **Análise por LLM com saída estruturada.** Para cada bloco: tipo de momento (revelação, conflito, pergunta, história…), hook, setup, development, payoff, justificativa e notas por dimensão.
@@ -84,7 +84,7 @@ A implementação e os limites estão no [ADR-0009](adr/0009-selecao-de-cortes-c
    - os textos de hook, setup e payoff devem existir literalmente na transcrição;
    - os timestamps são recalculados a partir das palavras, sem confiar nos valores do LLM;
    - o início é ajustado para o limite de frase mais próximo, recuando se faltar contexto;
-   - as durações respeitam `CLIP_MIN_SECONDS` e `CLIP_MAX_SECONDS` (padrão 30–90 s).
+   - as durações respeitam `CLIP_MIN_SECONDS` e `CLIP_MAX_SECONDS` (padrão 12 a 35 minutos, [ADR-0010](adr/0010-cortes-longos-de-episodios-completos.md)).
 4. **Score híbrido.** Semântica 25, retenção 25, completude 20 e emoção 15 vêm do LLM; a parte linguística (15) é calculada pelo código (ritmo, confiança da transcrição e pausas). As notas do LLM tendem a ser otimistas: as instruções trazem uma régua explícita, e a calibração com dados reais de retenção fica para a Fase 12. Completude abaixo de 50 descarta o corte.
 5. **Classificação de alegações e conteúdo sensível.** Registra CLAIM, OPINION, FACT, SPECULATION ou UNVERIFIED; sinalizações mandam o corte para revisão obrigatória.
 
@@ -98,7 +98,7 @@ A implementação e os limites estão no [ADR-0009](adr/0009-selecao-de-cortes-c
 
 ## 4.5 Render
 
-`seleção → reenquadramento (rastreio de rosto, com corte central como alternativa) → legendas ASS → marca → loudnorm (-14 LUFS) → H.264 + AAC, 1080×1920, 30 fps`.
+`seleção → remoção de silêncios longos → abertura e vinhetas → marca → legendas (opcionais) → loudnorm (-14 LUFS) → H.264 + AAC, 1920×1080, 30 fps`. O formato é horizontal, sem reenquadramento ([ADR-0010](adr/0010-cortes-longos-de-episodios-completos.md)).
 
 Os presets (`CLEAN`, `DYNAMIC`, `DOCUMENTARY`, `DEBATE`, `CONSPIRACY`) são dados, não código: cada um é um conjunto validado de parâmetros de enquadramento, legenda e marca. `CONSPIRACY` e `DEBATE` exibem por padrão o aviso "alegação não verificada" quando houver afirmação sem fonte.
 
@@ -108,7 +108,7 @@ Se qualquer item falhar, **o corte não é publicado**.
 
 | Área | Verificação | Ferramenta |
 |------|-------------|------------|
-| Técnica | resolução 1080×1920, H.264/AAC, decodificação completa sem erros | `ffprobe`, `ffmpeg -f null` |
+| Técnica | resolução 1920×1080, H.264/AAC, decodificação completa sem erros | `ffprobe`, `ffmpeg -f null` |
 | Técnica | duração dentro do limite e igual à esperada (±0,5 s) | `ffprobe` |
 | Áudio | loudness dentro da meta, sem silêncio prolongado, sem clipping | `ebur128`, `silencedetect` |
 | Vídeo | sem trechos pretos ou congelados | `blackdetect`, `freezedetect` |

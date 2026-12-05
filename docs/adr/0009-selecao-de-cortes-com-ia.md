@@ -1,6 +1,6 @@
 # ADR-0009: Seleção de cortes com IA
 
-**Status:** aceita (05/12/2026)
+**Status:** aceita (05/12/2026). O formato curto (30 a 90 s, gancho, contexto e conclusão) foi substituído pelos cortes longos do [ADR-0010](0010-cortes-longos-de-episodios-completos.md); conferência literal, score, alegações, política de conteúdo e custo continuam valendo.
 
 **Contexto.** Com a transcrição pronta (Fase 4), falta escolher que trechos viram cortes. Um modelo de linguagem lê bem uma conversa e percebe onde há gancho, tensão e conclusão. Mas ele também **inventa** com confiança: cita frases que ninguém disse, erra os tempos e dá nota alta ao próprio trabalho. Além disso, a transcrição é texto de terceiros, e pode conter instruções escritas para enganar o modelo. O custo é por token, e um vídeo de duas horas pode custar caro se for enviado inteiro.
 

@@ -142,10 +142,16 @@ class ClipCandidate(TimestampMixin, Base):
     start_ms: Mapped[int] = mapped_column(Integer)
     end_ms: Mapped[int] = mapped_column(Integer)
     moment_type: Mapped[str] = mapped_column(String(20))
+    # No corte longo (docs/adr/0010), hook é a citação de abertura e payoff a de fechamento.
     hook: Mapped[str] = mapped_column(Text)
-    setup: Mapped[str] = mapped_column(Text)
+    setup: Mapped[str | None] = mapped_column(Text)
     development: Mapped[str | None] = mapped_column(Text)
     payoff: Mapped[str] = mapped_column(Text)
+    summary: Mapped[str | None] = mapped_column(Text)
+    # Capítulos conferidos na transcrição: título, início relativo ao corte e citação.
+    chapters: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, server_default=text("'[]'::jsonb")
+    )
     # O trecho inteiro, tirado das palavras da transcrição e não do modelo.
     transcript_text: Mapped[str] = mapped_column(Text)
     score: Mapped[int] = mapped_column(Integer)

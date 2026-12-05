@@ -128,6 +128,55 @@ def videos_of(source_id: str) -> list[SourceVideo]:
         )
 
 
+# Origem: só episódios completos dos canais originais (docs/adr/0010)
+
+
+@pytest.fixture
+def full_episodes_only(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.setenv("SOURCE_MIN_DURATION_MINUTES", "30")
+    get_settings.cache_clear()
+    yield
+    monkeypatch.undo()
+    get_settings.cache_clear()
+
+
+@pytest.mark.usefixtures("full_episodes_only")
+def test_cuts_and_short_videos_are_rejected(admin: TestClient) -> None:
+    source_id = authorized_source(admin)
+    catalog = FakeCatalog(
+        [["a", "b", "c", "d"]],
+        {
+            "a": facts("a"),
+            "b": facts("b", title="A melhor resposta - CORTE"),
+            "c": facts("c", duration_seconds=600),
+            "d": facts("d", channel_title="Cortes do Canal"),
+        },
+    )
+    result = run_discovery(source_id, catalog)
+    assert (result.inserted, result.rejected) == (4, 3)
+    by_id = {video.source_video_id: video for video in videos_of(source_id)}
+    assert by_id["a"].processing_status == "AWAITING_ASSET"
+    assert {key: by_id[key].rejection_reason for key in "bcd"} == {
+        "b": "CUT_VIDEO",
+        "c": "NOT_FULL_EPISODE",
+        "d": "CUT_CHANNEL",
+    }
+    assert all(by_id[key].processing_status == "REJECTED" for key in "bcd")
+
+
+@pytest.mark.parametrize(
+    ("name", "url"),
+    [
+        ("Cortes do Flow", "https://www.youtube.com/@flowpodcast"),
+        ("Flow", "https://www.youtube.com/@cortesdoflow"),
+    ],
+)
+def test_cut_channel_cannot_be_a_source(admin: TestClient, name: str, url: str) -> None:
+    response = admin.post(SOURCES, json={"name": name, "url": url, "category": "OTHER"})
+    assert response.status_code == 422
+    assert "canal de cortes" in response.json()["detail"]
+
+
 # Portão de permissão
 
 

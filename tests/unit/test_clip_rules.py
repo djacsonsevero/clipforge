@@ -79,13 +79,13 @@ def whole_block(words: list[Word]) -> Block:
 def raw(**overrides: Any) -> RawCandidate:
     item: dict[str, Any] = {
         "moment_type": "STORY",
-        "hook": "Ninguém esperava o que aconteceu",
-        "setup": "O pastor subiu ao púlpito",
-        "development": "",
-        "payoff": "a decisão mudou o bairro",
+        "title": "A decisão que mudou o bairro",
+        "summary": "Um pastor abre a igreja a todos e o bairro muda.",
+        "start_quote": "Ninguém esperava o que aconteceu",
+        "end_quote": "a decisão mudou o bairro",
+        "chapters": [],
         "reason": "história completa",
         "scores": {"semantic": 90, "retention": 85, "completeness": 90, "emotional": 80},
-        "suggested_title": "A decisão que mudou o bairro",
         "claims": [],
         "sensitivity": [],
     }
@@ -151,19 +151,22 @@ def test_dash_separates_words() -> None:
 # Localização
 
 
-def test_paraphrased_hook_discards_the_candidate() -> None:
-    assert evaluate(raw(hook="Ninguém imaginava o que houve")) is DiscardReason.QUOTE_NOT_FOUND
+def test_paraphrased_start_discards_the_candidate() -> None:
+    assert (
+        evaluate(raw(start_quote="Ninguém imaginava o que houve ali"))
+        is DiscardReason.QUOTE_NOT_FOUND
+    )
 
 
 def test_short_quote_is_refused() -> None:
-    assert evaluate(raw(payoff="o bairro")) is DiscardReason.QUOTE_TOO_SHORT
+    # Com menos de 5 palavras, a âncora poderia se repetir no episódio.
+    assert evaluate(raw(end_quote="mudou o bairro")) is DiscardReason.QUOTE_TOO_SHORT
 
 
-def test_payoff_before_the_hook_is_refused() -> None:
+def test_end_before_the_start_is_refused() -> None:
     candidate = raw(
-        hook="O pastor subiu ao púlpito",
-        setup="Ele disse que a igreja",
-        payoff="Ninguém esperava o que aconteceu",
+        start_quote="O pastor subiu ao púlpito",
+        end_quote="Ninguém esperava o que aconteceu",
     )
     assert evaluate(candidate) is DiscardReason.QUOTE_NOT_FOUND
 
@@ -174,12 +177,64 @@ def test_quote_outside_the_block_is_refused() -> None:
     assert clips.locate(raw(), words, half) is DiscardReason.QUOTE_NOT_FOUND
 
 
-def test_located_span_runs_from_hook_to_payoff() -> None:
+def test_located_span_runs_from_start_to_end() -> None:
     words = make_words()
     located = clips.locate(raw(), words, whole_block(words))
     assert not isinstance(located, DiscardReason)
     assert located.span.first == 0
     assert words[located.span.last].text == "bairro."
+
+
+# Capítulos
+
+CHAPTER_SENTENCES = [f"Frase número {n} sobre um assunto diferente aqui." for n in range(12)]
+
+
+def chapter(title: str, quote: str) -> clips.RawChapter:
+    return clips.RawChapter(title=title, quote=quote)
+
+
+def test_chapters_are_verified_ordered_and_spaced() -> None:
+    words = make_words(CHAPTER_SENTENCES)
+    span = Span(0, len(words) - 1)
+    found = clips.locate_chapters(
+        [
+            chapter("Começo", "Frase número 0 sobre um"),
+            chapter("Perto demais", "Frase número 1 sobre um"),
+            chapter("Inventado", "uma frase que ninguém disse"),
+            chapter("Meio", "Frase número 6 sobre um"),
+            chapter("Fora de ordem", "Frase número 3 sobre um"),
+        ],
+        words,
+        span,
+        words[0].start_ms,
+    )
+    assert [(item["title"], item["start_ms"]) for item in found] == [
+        ("Começo", 0),
+        ("Meio", 6 * 4200),
+    ]
+
+
+def test_first_chapter_always_starts_at_zero() -> None:
+    words = make_words(CHAPTER_SENTENCES)
+    span = Span(0, len(words) - 1)
+    late = clips.locate_chapters(
+        [chapter("Tarde", "Frase número 9 sobre um")], words, span, words[0].start_ms
+    )
+    assert late[0] == {"title": clips.OPENING_CHAPTER_TITLE, "start_ms": 0, "quote": ""}
+    assert late[1]["start_ms"] == 9 * 4200
+    near = clips.locate_chapters(
+        [chapter("Logo", "Frase número 2 sobre um")], words, span, words[0].start_ms
+    )
+    assert near == [{"title": "Logo", "start_ms": 0, "quote": "Frase número 2 sobre um"}]
+
+
+def test_evaluated_candidate_carries_its_chapters() -> None:
+    result = evaluate(
+        raw(chapters=[{"title": "A reação", "quote": "Então uma senhora levantou e"}])
+    )
+    assert [item["title"] for item in result.chapters] == ["A reação"]
+    assert result.chapters[0]["start_ms"] == 0
 
 
 # Fronteiras e tempos

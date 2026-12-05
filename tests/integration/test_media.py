@@ -883,3 +883,26 @@ def job_row(job_id: uuid.UUID) -> ProcessingJob:
         job = session.get(ProcessingJob, job_id)
         assert job is not None
         return job
+
+
+# Origem
+
+
+def test_short_file_is_refused_as_not_a_full_episode(
+    admin: TestClient,
+    enqueued: list[ProcessingJob],
+    engine: FakeEngine,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("SOURCE_MIN_DURATION_MINUTES", "1")
+    get_settings.cache_clear()
+    _, video_id = new_video(admin)
+    assert upload(admin, video_id, audio_bytes(tmp_path)).status_code == 202
+    run_sent(enqueued)
+    job = latest_job(video_id)
+    assert job.job_type == media.EXTRACT_AUDIO_JOB
+    assert job.status == "FAILED"
+    assert "episódio completo" in (job.error_message or "")
+    assert video_status(video_id) == "FAILED"
+    assert engine.calls == []

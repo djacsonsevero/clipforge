@@ -21,6 +21,7 @@ from clipforge_core.domain.enums import (
     SourcePlatform,
     VideoStatus,
 )
+from clipforge_core.domain.origin import OriginReason, check_origin
 from clipforge_core.domain.permissions import (
     LICENSE_RULES,
     DenialReason,
@@ -174,19 +175,34 @@ def _metadata_columns(facts: VideoFacts, category: SourceCategory, now: datetime
     }
 
 
+def origin_reason(facts: VideoFacts) -> OriginReason | None:
+    """Só episódios completos dos canais originais viram cortes (docs/adr/0010)."""
+    return check_origin(
+        title=facts.title,
+        channel_title=facts.channel_title,
+        duration_seconds=facts.duration_seconds,
+        min_duration_seconds=get_settings().source_min_duration_minutes * 60,
+    )
+
+
 def _insert_video(
     session: Session, view: SourceView, facts: VideoFacts, now: datetime
-) -> VideoLicenseDecision | None:
-    """Devolve None se o vídeo já existia: o índice único impede duplicar, mesmo em concorrência."""
+) -> bool | None:
+    """Devolve se o vídeo foi aceito, ou None se já existia: o índice único impede duplicar."""
     decision = _evaluate_license(
         view, facts.platform_license, licensed_content=facts.licensed_content
     )
+    origin = origin_reason(facts) if decision.allowed else None
+    accepted = decision.allowed and origin is None
     # Sem provider de download (ADR-0004), um vídeo autorizado fica aguardando o arquivo.
     status = (
         advance(VideoStatus.DISCOVERED, VideoStatus.AUTHORIZED, VideoStatus.AWAITING_ASSET)
-        if decision.allowed
+        if accepted
         else advance(VideoStatus.DISCOVERED, VideoStatus.REJECTED)
     )
+    columns = _permission_columns(view, decision)
+    if origin is not None:
+        columns["rejection_reason"] = origin.value
     inserted = session.execute(
         insert(SourceVideo)
         .values(
@@ -195,12 +211,12 @@ def _insert_video(
             source_video_id=facts.video_id,
             processing_status=status.value,
             **_metadata_columns(facts, SourceCategory(view.source.category), now),
-            **_permission_columns(view, decision),
+            **columns,
         )
         .on_conflict_do_nothing(index_elements=["source_id", "source_video_id"])
         .returning(SourceVideo.id)
     ).scalar_one_or_none()
-    return decision if inserted is not None else None
+    return accepted if inserted is not None else None
 
 
 def discover_source(
@@ -274,14 +290,14 @@ def _store_new_videos(
         if facts.is_live:
             result.skipped_live += 1
             continue
-        decision = _insert_video(session, view, facts, now)
-        if decision is None:
+        accepted = _insert_video(session, view, facts, now)
+        if accepted is None:
             result.already_known += 1
             continue
         result.inserted += 1
         if facts.channel_id:
             channels.add(facts.channel_id)
-        if not decision.allowed:
+        if not accepted:
             result.rejected += 1
     return channels
 
@@ -448,12 +464,17 @@ def _apply_refresh(
     decision = _evaluate_license(
         view, facts.platform_license, licensed_content=facts.licensed_content
     )
-    for column, value in _permission_columns(view, decision).items():
+    origin = origin_reason(facts) if decision.allowed else None
+    columns = _permission_columns(view, decision)
+    if origin is not None:
+        columns["rejection_reason"] = origin.value
+    for column, value in columns.items():
         setattr(video, column, value)
-    if current is VideoStatus.AWAITING_ASSET and not decision.allowed:
+    accepted = decision.allowed and origin is None
+    if current is VideoStatus.AWAITING_ASSET and not accepted:
         video.processing_status = advance(current, VideoStatus.REJECTED).value
         result.rejected += 1
-    elif current is VideoStatus.REJECTED and decision.allowed:
+    elif current is VideoStatus.REJECTED and accepted:
         video.processing_status = advance(
             current, VideoStatus.AUTHORIZED, VideoStatus.AWAITING_ASSET
         ).value

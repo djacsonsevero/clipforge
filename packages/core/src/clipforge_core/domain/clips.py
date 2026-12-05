@@ -1,8 +1,9 @@
-"""Seleção de cortes: blocos, conferência das citações, fronteiras e score (docs/adr/0009).
+"""Seleção de cortes: janelas, conferência das citações, fronteiras e score.
 
 O modelo de linguagem só sugere. Quem decide é este módulo, que trata a resposta como texto não
-confiável: hook, setup e payoff precisam existir literalmente na transcrição, os tempos saem das
-palavras transcritas e nunca da resposta, e só cortes contíguos são aceitos (docs/01, A8 e A9).
+confiável: as palavras de início e de fim do corte precisam existir literalmente na transcrição,
+os tempos saem das palavras transcritas e nunca da resposta, e só cortes contíguos são aceitos
+(docs/01, A8 e A9; docs/adr/0009 e 0010).
 """
 
 import re
@@ -22,9 +23,16 @@ from clipforge_core.domain.enums import (
 )
 from clipforge_core.domain.transcript import TranscriptSegmentData
 
-BLOCK_TARGET_MS = 6 * 60_000
-BLOCK_OVERLAP_MS = 60_000
-MIN_QUOTE_TOKENS = 3
+# Janelas de 2 horas, sobrepostas em 40 minutos: um corte de até 35 minutos sempre cabe
+# inteiro em pelo menos uma delas (docs/adr/0010).
+BLOCK_TARGET_MS = 120 * 60_000
+BLOCK_OVERLAP_MS = 40 * 60_000
+# Início e fim do corte são âncoras: com poucas palavras, a frase poderia se repetir no episódio.
+MIN_QUOTE_TOKENS = 5
+# Capítulos do YouTube: o primeiro em 0:00 e pelo menos 10 s entre um e outro.
+MIN_CHAPTER_GAP_MS = 10_000
+FIRST_CHAPTER_SNAP_MS = 30_000
+OPENING_CHAPTER_TITLE = "Abertura"
 # Recua até este limite para começar no início da frase; avança até o outro para terminá-la.
 MAX_BACKTRACK_MS = 10_000
 MAX_EXTEND_MS = 5_000
@@ -194,31 +202,43 @@ def find_quote(words: Sequence[Word], quote: str, start: int, end: int) -> Span 
 
 
 @dataclass(frozen=True)
+class RawChapter:
+    title: str
+    quote: str
+
+
+@dataclass(frozen=True)
 class RawCandidate:
     """O que o modelo devolveu, ainda sem nenhuma garantia."""
 
     moment_type: str
-    hook: str
-    setup: str
-    development: str
-    payoff: str
+    title: str
+    summary: str
+    # Primeiras e últimas palavras do corte, copiadas da transcrição: são as âncoras.
+    start_quote: str
+    end_quote: str
+    chapters: Sequence[RawChapter]
     reason: str
     scores: Mapping[str, Any]
-    suggested_title: str
     claims: Sequence[Mapping[str, Any]]
     sensitivity: Sequence[str]
 
     @classmethod
     def from_response(cls, item: Mapping[str, Any]) -> "RawCandidate":
+        chapters = [
+            RawChapter(title=str(chapter.get("title", "")), quote=str(chapter.get("quote", "")))
+            for chapter in item.get("chapters") or []
+            if isinstance(chapter, Mapping)
+        ]
         return cls(
             moment_type=str(item.get("moment_type", MomentType.OTHER.value)),
-            hook=str(item.get("hook", "")),
-            setup=str(item.get("setup", "")),
-            development=str(item.get("development", "")),
-            payoff=str(item.get("payoff", "")),
+            title=str(item.get("title", "")),
+            summary=str(item.get("summary", "")),
+            start_quote=str(item.get("start_quote", "")),
+            end_quote=str(item.get("end_quote", "")),
+            chapters=chapters,
             reason=str(item.get("reason", "")),
             scores=dict(item.get("scores") or {}),
-            suggested_title=str(item.get("suggested_title", "")),
             claims=list(item.get("claims") or []),
             sensitivity=[str(value) for value in item.get("sensitivity") or []],
         )
@@ -227,32 +247,51 @@ class RawCandidate:
 @dataclass(frozen=True)
 class Located:
     span: Span
-    hook: Span
-    payoff: Span
+    start: Span
+    end: Span
 
 
 def locate(raw: RawCandidate, words: Sequence[Word], block: Block) -> Located | DiscardReason:
-    """Hook, setup, desenvolvimento e payoff na ordem da fala, todos dentro do bloco."""
-    for quote in (raw.hook, raw.setup, raw.payoff):
+    """Início e fim na ordem da fala, dentro da janela; o corte é tudo o que fica entre eles."""
+    for quote in (raw.start_quote, raw.end_quote):
         if len(tokens_of(quote)) < MIN_QUOTE_TOKENS:
             return DiscardReason.QUOTE_TOO_SHORT
-    hook = find_quote(words, raw.hook, block.first_word, block.end_word)
-    if hook is None:
+    start = find_quote(words, raw.start_quote, block.first_word, block.end_word)
+    if start is None:
         return DiscardReason.QUOTE_NOT_FOUND
-    setup = find_quote(words, raw.setup, hook.first, block.end_word)
-    if setup is None:
+    end = find_quote(words, raw.end_quote, start.first, block.end_word)
+    if end is None:
         return DiscardReason.QUOTE_NOT_FOUND
-    anchor = setup
-    if tokens_of(raw.development):
-        development = find_quote(words, raw.development, setup.first, block.end_word)
-        if development is None:
-            return DiscardReason.QUOTE_NOT_FOUND
-        anchor = development
-    payoff = find_quote(words, raw.payoff, anchor.first, block.end_word)
-    if payoff is None:
-        return DiscardReason.QUOTE_NOT_FOUND
-    last = max(payoff.last, anchor.last, setup.last, hook.last)
-    return Located(span=Span(hook.first, last), hook=hook, payoff=payoff)
+    return Located(span=Span(start.first, max(end.last, start.last)), start=start, end=end)
+
+
+def locate_chapters(
+    chapters: Sequence[RawChapter], words: Sequence[Word], span: Span, start_ms: int
+) -> list[dict[str, Any]]:
+    """Capítulos conferidos no texto do corte, em ordem, com o tempo relativo ao início.
+
+    Capítulo cuja citação não confere é descartado, sem descartar o corte. O primeiro sempre
+    começa em 0:00, como o YouTube exige.
+    """
+    found: list[dict[str, Any]] = []
+    cursor = span.first
+    for chapter in chapters:
+        title = " ".join(chapter.title.split())
+        if not title or len(tokens_of(chapter.quote)) < MIN_QUOTE_TOKENS:
+            continue
+        where = find_quote(words, chapter.quote, cursor, span.last + 1)
+        if where is None:
+            continue
+        offset = max(words[where.first].start_ms - start_ms, 0)
+        if found and offset - found[-1]["start_ms"] < MIN_CHAPTER_GAP_MS:
+            continue
+        found.append({"title": title, "start_ms": offset, "quote": chapter.quote})
+        cursor = where.last + 1
+    if found and found[0]["start_ms"] <= FIRST_CHAPTER_SNAP_MS:
+        found[0]["start_ms"] = 0
+    else:
+        found.insert(0, {"title": OPENING_CHAPTER_TITLE, "start_ms": 0, "quote": ""})
+    return found
 
 
 # Fronteiras
@@ -431,6 +470,7 @@ class Evaluated:
     claims: list[dict[str, str]]
     policy: PolicyOutcome
     block_index: int
+    chapters: list[dict[str, Any]] = field(default_factory=list)
     notes: dict[str, int] = field(default_factory=dict)
 
     @property
@@ -491,6 +531,7 @@ def evaluate(
         claims=claims,
         policy=policy,
         block_index=block.index,
+        chapters=locate_chapters(raw.chapters, words, span, start_ms),
         notes={"claims_dropped": dropped_claims},
     )
 

@@ -82,6 +82,12 @@ def _apply_probe(original: VideoAsset, path: Any) -> None:
     info = probe(path)
     if not info.has_audio:
         raise MediaFileError("O arquivo não tem áudio para transcrever.")
+    minimum = get_settings().source_min_duration_minutes * 60
+    if info.duration_seconds is not None and info.duration_seconds < minimum:
+        # Os cortes saem de episódios completos (docs/adr/0010).
+        raise MediaFileError(
+            f"O arquivo tem menos de {minimum // 60} minutos e não parece um episódio completo."
+        )
     original.codec = info.codec
     original.width = info.width
     original.height = info.height

@@ -65,7 +65,7 @@ ClipForge/
 │   ├── storage/      interface + local; S3 depois                   (Fase 4)
 │   ├── transcription/ interface + faster-whisper                    (Fase 4)
 │   ├── ai/           adaptadores de LLMProvider (hoje, Anthropic)   (Fase 5)
-│   ├── video/        cortes, reenquadramento, legendas, render      (Fases 6–7)
+│   ├── video/        cortes 16:9, silêncios, vinhetas, legendas     (Fases 6–7)
 │   ├── thumbnail/    templates e composição                         (Fase 8)
 │   └── youtube/      OAuth, descoberta, upload, analytics           (Fases 3, 11, 12)
 ├── infrastructure/
@@ -110,3 +110,4 @@ Com Redis como broker e `acks_late`, uma tarefa mais longa que o `visibility_tim
 - [ADR-0007](adr/0007-regras-da-descoberta.md) — Regras da descoberta
 - [ADR-0008](adr/0008-radar-de-audiencia.md) — Radar de audiência
 - [ADR-0009](adr/0009-selecao-de-cortes-com-ia.md) — Seleção de cortes com IA
+- [ADR-0010](adr/0010-cortes-longos-de-episodios-completos.md) — Cortes longos, só de episódios completos

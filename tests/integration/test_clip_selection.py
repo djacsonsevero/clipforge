@@ -3,6 +3,7 @@
 import uuid
 from collections.abc import Callable, Iterator
 from decimal import Decimal
+from functools import partial
 from types import SimpleNamespace
 from typing import Any
 
@@ -43,18 +44,22 @@ SENTENCES = [
 ]
 GOOD = {
     "moment_type": "STORY",
-    "hook": "Ninguém esperava o que aconteceu",
-    "setup": "O pastor subiu ao púlpito",
-    "development": "",
-    "payoff": "a decisão mudou o bairro",
+    "title": "A decisão que mudou o bairro",
+    "summary": "Um pastor abre a igreja a todos, e o bairro nunca mais foi o mesmo.",
+    "start_quote": "Ninguém esperava o que aconteceu",
+    "end_quote": "a decisão mudou o bairro",
+    "chapters": [
+        {"title": "A manhã de domingo", "quote": "Ninguém esperava o que aconteceu naquela"},
+        {"title": "A reação", "quote": "Os fiéis ficaram em silêncio por"},
+        {"title": "Capítulo inventado", "quote": "uma frase que ninguém disse aqui"},
+    ],
     "reason": "história com começo, meio e fim",
     "scores": {"semantic": 90, "retention": 85, "completeness": 90, "emotional": 80},
-    "suggested_title": "A decisão que mudou o bairro",
     "claims": [{"text": "a igreja ia abrir as portas para todos", "kind": "FACT"}],
     "sensitivity": [],
 }
 # O modelo "melhorou" a frase: a citação não confere e o candidato não pode existir.
-PARAPHRASED = {**GOOD, "hook": "Ninguém imaginava o que houve naquela manhã"}
+PARAPHRASED = {**GOOD, "start_quote": "Ninguém imaginava o que houve naquela manhã"}
 
 
 class FakeLLM:
@@ -249,6 +254,14 @@ def test_selection_turns_a_transcript_into_verified_candidates(
         }
     ]
     assert candidate["requires_review"] is False
+    assert candidate["hook"] == "Ninguém esperava o que aconteceu"
+    assert candidate["suggested_title"] == "A decisão que mudou o bairro"
+    assert candidate["summary"].startswith("Um pastor")
+    # O capítulo inventado some; os conferidos ficam, com o tempo tirado das palavras.
+    assert [(item["title"], item["start_ms"]) for item in candidate["chapters"]] == [
+        ("A manhã de domingo", 0),
+        ("A reação", 3 * 5400 - candidate["start_ms"]),
+    ]
 
     with get_session_factory()() as session:
         call = session.scalar(select(LlmCall).where(LlmCall.job_id == job.id))
@@ -493,8 +506,11 @@ def test_long_video_is_triaged_by_the_cheap_model(
     settings_env("ANALYSIS_MAX_BLOCKS", "1")
     filler = [f"Trecho {n} de uma fala longa sobre assuntos variados hoje." for n in range(60)]
     segments = segments_for(filler) + segments_for(SENTENCES, start_ms=600_000)
+    # Janelas de 1 minuto no lugar das de 2 horas, para caber numa amostra pequena.
+    small = partial(split_blocks, target_ms=60_000, overlap_ms=10_000)
+    monkeypatch.setattr(clip_selection, "split_blocks", small)
 
-    blocks = split_blocks(segments)
+    blocks = small(segments)
     # O último bloco com a história é o único que a contém inteira.
     best = max(block.index for block in blocks if "Ninguém esperava" in block.text)
 

@@ -39,14 +39,17 @@ class Settings(BaseSettings):
     llm_provider: Literal["anthropic"] = "anthropic"
     anthropic_api_key: SecretStr | None = None
     llm_model: str = "claude-opus-5-5"
-    # Triagem dos vídeos longos: escolhe quais trechos o modelo principal analisa.
+    # Triagem de vídeos longuíssimos: escolhe quais janelas o modelo principal analisa.
     llm_model_cheap: str = "claude-haiku-5-5"
     llm_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
-    clip_min_seconds: int = Field(default=30, ge=5, le=600)
-    clip_max_seconds: int = Field(default=90, ge=10, le=900)
+    # Cortes longos, horizontais, de 12 a 35 minutos (docs/adr/0010).
+    clip_min_seconds: int = Field(default=720, ge=5, le=7200)
+    clip_max_seconds: int = Field(default=2100, ge=10, le=10800)
     clip_min_score: int = Field(default=60, ge=0, le=100)
-    # Acima disto, a triagem escolhe os trechos mais promissores.
-    analysis_max_blocks: int = Field(default=12, ge=1, le=100)
+    # Janelas de 2 horas analisadas por vídeo; acima disso, a triagem escolhe as melhores.
+    analysis_max_blocks: int = Field(default=4, ge=1, le=100)
+    # Só episódios ou vídeos completos: abaixo disto, o vídeo de origem é recusado.
+    source_min_duration_minutes: int = Field(default=30, ge=0, le=600)
     cost_limit_daily_usd: float = Field(default=5.0, ge=0)
     cost_limit_monthly_usd: float = Field(default=50.0, ge=0)
 

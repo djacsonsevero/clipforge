@@ -100,10 +100,14 @@ def _novelty(published_at: datetime | None, now: datetime) -> int:
 
 
 def _duration(seconds: int | None) -> int:
-    """Vídeos longos rendem mais cortes de 30 a 90 s; muito curtos quase não têm o que cortar."""
+    """Episódios de 45 min a 3 h rendem vários cortes de 12 a 35 min (docs/adr/0010).
+
+    Abaixo de 20 min quase não há o que cortar; acima de 5 h, a análise fica cara e a escuta
+    cansativa.
+    """
     if not seconds:
         return 0
-    for limit, score in ((180, 15), (600, 60), (7200, 100), (14400, 70)):
+    for limit, score in ((1200, 10), (2700, 60), (10800, 100), (18000, 80)):
         if seconds <= limit:
             return score
     return 40

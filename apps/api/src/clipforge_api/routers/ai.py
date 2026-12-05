@@ -23,10 +23,13 @@ class CandidateOut(BaseModel):
     start_ms: int
     end_ms: int
     moment_type: MomentType
+    # Cortes longos: hook é a citação de abertura e payoff a de fechamento (docs/adr/0010).
     hook: str
-    setup: str
+    setup: str | None
     development: str | None
     payoff: str
+    summary: str | None
+    chapters: list[dict[str, Any]]
     transcript_text: str
     score: int
     score_breakdown: dict[str, Any]
