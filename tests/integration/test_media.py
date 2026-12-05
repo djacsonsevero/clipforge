@@ -29,9 +29,10 @@ from clipforge_core.models import (
     TranscriptSegment,
     VideoAsset,
 )
-from clipforge_core.services import discovery, jobs, media
+from clipforge_core.services import clip_selection, discovery, jobs, media
 from clipforge_worker import fetching
 from clipforge_worker.runner import run_job
+from clipforge_worker.tasks import ai as ai_tasks
 from clipforge_worker.tasks import media as media_tasks
 
 pytestmark = pytest.mark.integration
@@ -189,6 +190,8 @@ def run_sent(sent: list[ProcessingJob]) -> None:
         media.DOWNLOAD_ASSET_JOB: media_tasks.download_work,
         media.EXTRACT_AUDIO_JOB: media_tasks.extract_audio_work,
         media.TRANSCRIBE_JOB: media_tasks.transcribe_work,
+        # Sem chave de IA nos testes: a seleção é pulada e o vídeo fica transcrito.
+        clip_selection.SELECT_CLIPS_JOB: ai_tasks.select_clips_work,
     }
     while sent:
         job = sent.pop(0)
@@ -226,6 +229,11 @@ def test_uploaded_file_becomes_a_transcript_with_word_timestamps(
     assert video_status(video_id) == "DOWNLOADED"
     run_sent(enqueued)
     assert video_status(video_id) == "TRANSCRIBED"
+    # A transcrição encadeia a seleção de cortes; sem chave de IA, ela espera.
+    selection = latest_job(video_id)
+    assert selection.job_type == clip_selection.SELECT_CLIPS_JOB
+    assert selection.status == "SKIPPED"
+    assert selection.error_type == clip_selection.NOT_CONFIGURED_REASON
 
     assert engine.calls[0][1] == "pt"
     kinds = {asset.kind: asset for asset in assets_of(video_id)}
@@ -809,4 +817,5 @@ def test_relevance_sets_the_priority_of_every_media_job(
     assert job_priorities(video_id) == {
         media.EXTRACT_AUDIO_JOB: priority,
         media.TRANSCRIBE_JOB: priority,
+        clip_selection.SELECT_CLIPS_JOB: priority,
     }
