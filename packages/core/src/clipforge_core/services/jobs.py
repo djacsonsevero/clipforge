@@ -13,7 +13,14 @@ from sqlalchemy.orm import Session
 from clipforge_core.db.session import get_session_factory
 from clipforge_core.domain.enums import ClipStatus, JobStatus, VideoStatus
 from clipforge_core.domain.relevance import DEFAULT_QUEUE_PRIORITY
-from clipforge_core.models import Clip, ProcessingJob, ProcessingLog, Source, SourceVideo
+from clipforge_core.models import (
+    Clip,
+    ProcessingJob,
+    ProcessingLog,
+    Source,
+    SourceVideo,
+    YouTubePublication,
+)
 from clipforge_core.queue import QueueName, celery_app
 from clipforge_core.services.errors import NotFoundError
 
@@ -163,6 +170,25 @@ def fail_job(session: Session, job: ProcessingJob, error_type: str, message: str
             .where(Clip.id == uuid.UUID(job.entity_id), Clip.status == ClipStatus.EDITING.value)
             .values(status=ClipStatus.FAILED.value, rejection_reason=message)
         )
+    if job.entity_type == "publication" and job.entity_id:
+        # A publicação falha com o motivo e o corte volta a aprovado, para tentar de novo.
+        publication_id = uuid.UUID(job.entity_id)
+        session.execute(
+            update(YouTubePublication)
+            .where(YouTubePublication.id == publication_id)
+            .values(status="FAILED", error_message=message)
+        )
+        session.execute(
+            update(Clip)
+            .where(
+                Clip.id
+                == select(YouTubePublication.clip_id)
+                .where(YouTubePublication.id == publication_id)
+                .scalar_subquery(),
+                Clip.status == ClipStatus.SCHEDULED.value,
+            )
+            .values(status=ClipStatus.APPROVED.value)
+        )
 
 
 def mark_retrying(session: Session, job: ProcessingJob, error_type: str, message: str) -> None:
@@ -292,7 +318,12 @@ class ProgressReporter:
 
 def entity_labels(session: Session, items: Iterable[ProcessingJob]) -> dict[str, str]:
     """Nome legível da entidade de cada job: título do vídeo ou nome da fonte."""
-    ids: dict[str, set[uuid.UUID]] = {"video": set(), "source": set(), "clip": set()}
+    ids: dict[str, set[uuid.UUID]] = {
+        "video": set(),
+        "source": set(),
+        "clip": set(),
+        "publication": set(),
+    }
     for job in items:
         if job.entity_type in ids and job.entity_id:
             try:
@@ -317,4 +348,11 @@ def entity_labels(session: Session, items: Iterable[ProcessingJob]) -> dict[str,
             select(Clip.id, Clip.title).where(Clip.id.in_(ids["clip"]))
         ):
             labels[str(clip_id)] = title
+    if ids["publication"]:
+        for publication_id, title in session.execute(
+            select(YouTubePublication.id, Clip.title)
+            .join(Clip, Clip.id == YouTubePublication.clip_id)
+            .where(YouTubePublication.id.in_(ids["publication"]))
+        ):
+            labels[str(publication_id)] = title
     return labels

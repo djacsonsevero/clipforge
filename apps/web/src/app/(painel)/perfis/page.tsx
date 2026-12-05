@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { useIsAdmin } from "@/components/session";
 import {
@@ -12,7 +13,7 @@ import {
   Select,
   Textarea,
 } from "@/components/ui";
-import { api, type ChannelProfile } from "@/lib/api";
+import { api, type ChannelProfile, type YouTubeStatus } from "@/lib/api";
 import { EDITING_PRESET_LABELS } from "@/lib/labels";
 
 const TEMPLATES = ["A", "B", "C", "D", "E"];
@@ -34,12 +35,32 @@ export default function ProfilesPage() {
   const [profiles, setProfiles] = useState<ChannelProfile[]>([]);
   const [editing, setEditing] = useState<ChannelProfile | "new" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [youtube, setYoutube] = useState<YouTubeStatus | null>(null);
+  const params = useSearchParams();
+  const connected = params.get("youtube");
+  const connectMessage = params.get("mensagem");
 
   const load = useCallback(() => {
     api<ChannelProfile[]>("/channel-profiles")
       .then(setProfiles)
       .catch((err: Error) => setError(err.message));
+    api<YouTubeStatus>("/youtube/status")
+      .then(setYoutube)
+      .catch(() => setYoutube(null));
   }, []);
+
+  async function connect(profileId: string) {
+    setError(null);
+    try {
+      const { authorization_url } = await api<{ authorization_url: string }>("/youtube/connect", {
+        method: "POST",
+        body: { profile_id: profileId },
+      });
+      window.location.assign(authorization_url);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
 
   useEffect(load, [load]);
 
@@ -56,6 +77,20 @@ export default function ProfilesPage() {
         O perfil diz à IA para qual canal os cortes são escolhidos: nicho, público, tom e temas a
         evitar. Cada fonte pode usar um perfil; sem ele, vale o perfil padrão.
       </p>
+      {connected === "conectado" && (
+        <p className="mb-4 text-sm text-up">Canal do YouTube conectado.</p>
+      )}
+      {connected === "erro" && (
+        <p className="mb-4 text-sm text-down">
+          Não foi possível conectar o canal{connectMessage ? `: ${connectMessage}` : "."}
+        </p>
+      )}
+      {youtube && !youtube.configured && (
+        <p className="mb-4 text-sm text-muted">
+          A publicação no YouTube ainda não está configurada: defina GOOGLE_OAUTH_CLIENT_ID,
+          GOOGLE_OAUTH_CLIENT_SECRET, GOOGLE_OAUTH_REDIRECT_URI e TOKEN_ENCRYPTION_KEY no .env.
+        </p>
+      )}
       <ErrorMessage message={error} />
 
       {editing !== null && (
@@ -110,6 +145,11 @@ export default function ProfilesPage() {
               <Item label="Chamada para ação" value={profile.call_to_action} />
               <Item label="Horários de publicação" value={profile.posting_times.join(", ")} />
             </dl>
+            <ChannelLink
+              channel={youtube?.channels.find((item) => item.channel_profile_id === profile.id)}
+              canConnect={isAdmin && Boolean(youtube?.configured)}
+              onConnect={() => connect(profile.id)}
+            />
           </Card>
         ))}
       </div>
@@ -240,6 +280,35 @@ function ProfileForm({
         <ErrorMessage message={error} />
       </div>
     </form>
+  );
+}
+
+function ChannelLink({
+  channel,
+  canConnect,
+  onConnect,
+}: {
+  channel: YouTubeStatus["channels"][number] | undefined;
+  canConnect: boolean;
+  onConnect: () => void;
+}) {
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-border pt-3 text-sm">
+      <span className="text-muted">Canal do YouTube:</span>
+      {channel ? (
+        <span className={channel.is_active ? "text-up" : "text-down"}>
+          {channel.title}
+          {!channel.is_active && " (autorização revogada: conecte de novo)"}
+        </span>
+      ) : (
+        <span className="text-muted">nenhum conectado</span>
+      )}
+      {canConnect && (
+        <Button variant="secondary" onClick={onConnect}>
+          {channel ? "Reconectar" : "Conectar canal do YouTube"}
+        </Button>
+      )}
+    </div>
   );
 }
 

@@ -13,8 +13,8 @@ from clipforge_api.dependencies import AdminWriter, Authenticated, DbSession, Wr
 from clipforge_core.config import get_settings
 from clipforge_core.domain.editing import youtube_chapters
 from clipforge_core.domain.enums import ClipStatus
-from clipforge_core.models import Clip, ProcessingJob, SourceVideo
-from clipforge_core.services import editing, jobs
+from clipforge_core.models import Clip, ProcessingJob, SourceVideo, YouTubePublication
+from clipforge_core.services import editing, jobs, publishing
 from clipforge_storage import LocalStorage
 
 router = APIRouter()
@@ -32,6 +32,31 @@ class ClipJobOut(BaseModel):
     started_at: datetime | None
     created_at: datetime
     error_message: str | None
+
+
+class PublicationOut(BaseModel):
+    status: str
+    youtube_video_id: str | None
+    url: str | None
+    privacy_status: str | None
+    publish_at: datetime | None
+    uploaded_at: datetime | None
+    error_message: str | None
+
+
+def publication_out(publication: YouTubePublication | None) -> PublicationOut | None:
+    if publication is None:
+        return None
+    video_id = publication.youtube_video_id
+    return PublicationOut(
+        status=publication.status,
+        youtube_video_id=video_id,
+        url=f"https://www.youtube.com/watch?v={video_id}" if video_id else None,
+        privacy_status=publication.privacy_status,
+        publish_at=publication.publish_at,
+        uploaded_at=publication.uploaded_at,
+        error_message=publication.error_message,
+    )
 
 
 class ClipOut(BaseModel):
@@ -62,6 +87,7 @@ class ClipOut(BaseModel):
     authenticity: dict[str, Any] | None
     contains_synthetic_media: bool
     reviewed_at: datetime | None
+    publication: PublicationOut | None = None
     last_job: ClipJobOut | None
     created_at: datetime
     updated_at: datetime
@@ -81,7 +107,12 @@ def _last_jobs(db: Any, clip_ids: list[uuid.UUID]) -> dict[str, ProcessingJob]:
     return {job.entity_id: job for job in rows if job.entity_id}
 
 
-def _to_out(clip: Clip, video_title: str | None, job: ProcessingJob | None) -> ClipOut:
+def _to_out(
+    clip: Clip,
+    video_title: str | None,
+    job: ProcessingJob | None,
+    publication: YouTubePublication | None = None,
+) -> ClipOut:
     return ClipOut(
         id=clip.id,
         candidate_id=clip.candidate_id,
@@ -122,6 +153,7 @@ def _to_out(clip: Clip, video_title: str | None, job: ProcessingJob | None) -> C
         else None,
         created_at=clip.created_at,
         updated_at=clip.updated_at,
+        publication=publication_out(publication),
     )
 
 
@@ -162,8 +194,22 @@ def list_clips(
     clips = editing.list_clips(db, status=status_filter, limit=limit)
     titles = _video_titles(db, clips)
     last = _last_jobs(db, [clip.id for clip in clips])
+    publications = {
+        item.clip_id: item
+        for item in db.scalars(
+            select(YouTubePublication).where(
+                YouTubePublication.clip_id.in_([clip.id for clip in clips])
+            )
+        )
+    }
     return [
-        _to_out(clip, titles.get(clip.source_video_id), last.get(str(clip.id))) for clip in clips
+        _to_out(
+            clip,
+            titles.get(clip.source_video_id),
+            last.get(str(clip.id)),
+            publications.get(clip.id),
+        )
+        for clip in clips
     ]
 
 
@@ -172,7 +218,12 @@ def get_clip(clip_id: uuid.UUID, _: Authenticated, db: DbSession) -> ClipOut:
     clip = editing.get_clip(db, clip_id)
     titles = _video_titles(db, [clip])
     last = _last_jobs(db, [clip.id])
-    return _to_out(clip, titles.get(clip.source_video_id), last.get(str(clip.id)))
+    return _to_out(
+        clip,
+        titles.get(clip.source_video_id),
+        last.get(str(clip.id)),
+        publishing.publication_for_clip(db, clip.id),
+    )
 
 
 @router.get("/clips/{clip_id}/video")
@@ -257,7 +308,12 @@ class RejectIn(BaseModel):
 def _single(db: Any, clip: Clip) -> ClipOut:
     titles = _video_titles(db, [clip])
     last = _last_jobs(db, [clip.id])
-    return _to_out(clip, titles.get(clip.source_video_id), last.get(str(clip.id)))
+    return _to_out(
+        clip,
+        titles.get(clip.source_video_id),
+        last.get(str(clip.id)),
+        publishing.publication_for_clip(db, clip.id),
+    )
 
 
 @router.post("/clips/{clip_id}/approve")

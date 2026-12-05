@@ -33,6 +33,7 @@ FROM base AS api
 RUN uv sync --frozen --no-dev --no-install-workspace --package clipforge-api
 COPY packages/core packages/core
 COPY packages/storage packages/storage
+COPY packages/youtube packages/youtube
 COPY apps/api apps/api
 RUN uv sync --frozen --no-dev --package clipforge-api
 USER clipforge

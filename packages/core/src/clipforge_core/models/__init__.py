@@ -13,6 +13,7 @@ from clipforge_core.models.setting import Setting
 from clipforge_core.models.source import Source, SourcePermission
 from clipforge_core.models.user import User, UserSession
 from clipforge_core.models.video import SourceVideo
+from clipforge_core.models.youtube import YouTubeChannel, YouTubePublication
 
 __all__ = [
     "ApiQuotaUsage",
@@ -33,4 +34,6 @@ __all__ = [
     "User",
     "UserSession",
     "VideoAsset",
+    "YouTubeChannel",
+    "YouTubePublication",
 ]

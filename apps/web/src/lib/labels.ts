@@ -80,6 +80,8 @@ export const ACTION_LABELS: Record<string, string> = {
   "clip.render_requested": "Pediu o vídeo de um corte",
   "clip.approved": "Aprovou um corte",
   "clip.rejected": "Rejeitou um corte",
+  "clip.publication_requested": "Pediu a publicação de um corte",
+  "youtube.channel_connected": "Conectou um canal do YouTube",
 };
 
 export const VIDEO_STATUS_LABELS: Record<string, string> = {
@@ -113,6 +115,7 @@ export const JOB_TYPE_LABELS: Record<string, string> = {
   "media.transcribe": "Transcrever",
   "ai.select_clips": "Selecionar cortes com IA",
   "media.render_clip": "Gerar vídeo do corte",
+  "youtube.publish": "Publicar no YouTube",
 };
 
 export const JOB_SKIP_LABELS: Record<string, string> = {
@@ -120,6 +123,9 @@ export const JOB_SKIP_LABELS: Record<string, string> = {
   PLATFORM_NOT_SUPPORTED: "A descoberta automática ainda só atende fontes do YouTube.",
   LLM_NOT_CONFIGURED: "A chave da IA não está configurada no worker; o vídeo espera transcrito.",
   BUDGET_EXCEEDED: "O limite de gasto com IA foi atingido; a análise volta quando ele renovar.",
+  QUOTA_EXHAUSTED: "A cota do YouTube acabou; a publicação volta depois da meia-noite do Pacífico.",
+  OAUTH_NOT_CONFIGURED: "A publicação no YouTube não está configurada (OAuth do Google).",
+  QC_FAILED: "O corte não passou na checagem técnica.",
 };
 
 export function jobSummary(result: Record<string, unknown> | null): string {
@@ -266,4 +272,18 @@ export const CLIP_STATUS_LABELS: Record<string, string> = {
   PUBLISHED: "Publicado",
   REJECTED: "Rejeitado",
   FAILED: "Falhou",
+};
+
+export const PUBLICATION_STATUS_LABELS: Record<string, string> = {
+  QUEUED: "Na fila de publicação",
+  UPLOADING: "Enviando ao YouTube",
+  WAITING_QUOTA: "Aguardando a cota do YouTube",
+  PUBLISHED: "Enviado ao YouTube",
+  FAILED: "Falhou",
+};
+
+export const PRIVACY_LABELS: Record<string, string> = {
+  public: "Público",
+  unlisted: "Não listado",
+  private: "Privado",
 };

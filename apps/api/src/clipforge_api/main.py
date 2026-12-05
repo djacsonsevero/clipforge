@@ -20,6 +20,7 @@ from clipforge_api.routers import (
     sources,
     system,
     users,
+    youtube,
 )
 from clipforge_core import __version__
 from clipforge_core.config import get_settings
@@ -70,6 +71,7 @@ def create_app() -> FastAPI:
     app.include_router(media.router, prefix="/api/v1/discovery", tags=["media"])
     app.include_router(ai.router, prefix="/api/v1", tags=["ai"])
     app.include_router(clips.router, prefix="/api/v1", tags=["clips"])
+    app.include_router(youtube.router, prefix="/api/v1", tags=["youtube"])
     app.include_router(
         channel_profiles.router, prefix="/api/v1/channel-profiles", tags=["channel-profiles"]
     )

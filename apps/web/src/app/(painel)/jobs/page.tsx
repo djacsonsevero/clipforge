@@ -17,7 +17,12 @@ import {
 const POLL_ACTIVE_MS = 5_000;
 const POLL_IDLE_MS = 15_000;
 const ACTIVE = new Set(["QUEUED", "RUNNING", "RETRYING"]);
-const ENTITY_PATHS: Record<string, string> = { video: "/videos", source: "/fontes", clip: "/cortes" };
+const ENTITY_PATHS: Record<string, string> = {
+  video: "/videos",
+  source: "/fontes",
+  clip: "/cortes",
+  publication: "/cortes",
+};
 
 function EntityLink({ job }: { job: Job }) {
   if (!job.entity_type || !job.entity_id) return <span className="text-muted">—</span>;
@@ -26,7 +31,13 @@ function EntityLink({ job }: { job: Job }) {
   if (!base) return <span>{label}</span>;
   return (
     <Link
-      href={job.entity_type === "clip" ? `${base}#${job.entity_id}` : `${base}/${job.entity_id}`}
+      href={
+        job.entity_type === "clip"
+          ? `${base}#${job.entity_id}`
+          : job.entity_type === "publication"
+            ? base
+            : `${base}/${job.entity_id}`
+      }
       className="underline decoration-border underline-offset-2"
     >
       {label}

@@ -13,6 +13,8 @@ from clipforge_core.domain.catalog import QuotaExhaustedError
 from clipforge_core.models import ApiQuotaUsage
 
 YOUTUBE_PROVIDER = "youtube"
+# O envio de vídeos tem cota própria no Google, contada à parte (docs/adr/0016).
+YOUTUBE_UPLOADS_PROVIDER = "youtube_uploads"
 YOUTUBE_QUOTA_TIMEZONE = ZoneInfo("America/Los_Angeles")
 
 EXHAUSTED_MESSAGE = "A cota diária do YouTube para a descoberta acabou; ela volta à meia-noite PT."
@@ -31,11 +33,18 @@ def youtube_quota_day(now: datetime) -> date:
     return now.astimezone(YOUTUBE_QUOTA_TIMEZONE).date()
 
 
-def reserve_units(session: Session, *, units: int, budget: int, now: datetime) -> bool:
+def reserve_units(
+    session: Session,
+    *,
+    units: int,
+    budget: int,
+    now: datetime,
+    provider: str = YOUTUBE_PROVIDER,
+) -> bool:
     """Soma de forma atômica: dois workers juntos não conseguem ultrapassar o orçamento."""
     table = ApiQuotaUsage.__table__
     statement = insert(ApiQuotaUsage).values(
-        provider=YOUTUBE_PROVIDER, usage_date=youtube_quota_day(now), units=units, calls=1
+        provider=provider, usage_date=youtube_quota_day(now), units=units, calls=1
     )
     upsert = statement.on_conflict_do_update(
         index_elements=["provider", "usage_date"],

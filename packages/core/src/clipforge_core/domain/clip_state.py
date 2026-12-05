@@ -10,7 +10,8 @@ ALLOWED_TRANSITIONS: dict[ClipStatus, frozenset[ClipStatus]] = {
         {ClipStatus.APPROVED, ClipStatus.REJECTED, ClipStatus.EDITING}
     ),
     ClipStatus.APPROVED: frozenset({ClipStatus.SCHEDULED}),
-    ClipStatus.SCHEDULED: frozenset({ClipStatus.PUBLISHED, ClipStatus.FAILED}),
+    # Publicação que falhou devolve o corte aprovado: tenta-se de novo sem renderizar.
+    ClipStatus.SCHEDULED: frozenset({ClipStatus.PUBLISHED, ClipStatus.FAILED, ClipStatus.APPROVED}),
     ClipStatus.PUBLISHED: frozenset(),
     # Gerar de novo, depois de corrigir a causa.
     ClipStatus.REJECTED: frozenset({ClipStatus.EDITING}),

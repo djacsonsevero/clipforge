@@ -36,6 +36,11 @@ Segredos ficam apenas no `.env` (fora do git). O [.env.example](../.env.example)
 | `CLIP_MIN_SCORE` | `60` | Abaixo deste score, o candidato é descartado. |
 | `ANALYSIS_MAX_BLOCKS` | `4` | Janelas de 2 horas analisadas por vídeo (cerca de 5,5 h). Acima disso, o modelo barato escolhe as melhores. |
 | `COST_LIMIT_DAILY_USD`, `COST_LIMIT_MONTHLY_USD` | `5`, `50` | Gasto máximo com IA, contado em UTC. Ao atingir, a análise pausa e volta sozinha quando o limite renovar. |
+| `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | vazias | Cliente OAuth "Aplicativo da Web" do Google Cloud. API e worker recebem. Vazias, a publicação fica desligada e o painel avisa. |
+| `GOOGLE_OAUTH_REDIRECT_URI` | vazia | `https://<domínio>/api/v1/youtube/callback`, igual ao cadastrado no Google. |
+| `TOKEN_ENCRYPTION_KEY` | vazia | Chave Fernet que cifra os tokens dos canais. Gere com `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. Trocar a chave exige reconectar os canais. |
+| `YOUTUBE_QUOTA_DAILY_LIMIT` | `10000` | Cota diária comum do projeto; capa e legenda saem dela. O envio de vídeo tem balde próprio de 100 por dia. |
+| `YOUTUBE_CATEGORY_ID` | `22` | Categoria dos vídeos publicados (22 é "Pessoas e blogs"). |
 | `BRAND_ASSETS_ROOT` | `/app/assets/brand` | Pasta das identidades visuais dentro da imagem do worker; o ícone do perfil precisa estar nela. |
 | `DATABASE_URL`, `REDIS_URL`, `MEDIA_ROOT` | montadas no Compose | Lidas pelo código; só defina manualmente fora do Compose. |
 
@@ -47,8 +52,5 @@ Segredos ficam apenas no `.env` (fora do git). O [.env.example](../.env.example)
 | 10 | `MEDIA_RETENTION_DAYS` | `30` | Tempo de retenção dos originais após o uso. |
 | 11 | `AUTO_MODE` | `false` | Produção automática até a revisão. |
 | 11 | `AUTO_PUBLISH` | `false` | Teto da publicação automática. |
-| 11 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REDIRECT_URI` | — | OAuth do YouTube. |
-| 11 | `TOKEN_ENCRYPTION_KEY` | obrigatória | Chave Fernet dos tokens OAuth. |
-| 11 | `PUBLISH_TIMEZONE` | `America/Sao_Paulo` | Fuso do calendário. |
 | 13 | `STORAGE_BACKEND` | `local` | `local` ou `s3`. |
 | 13 | `S3_BUCKET`, `S3_ENDPOINT_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | — | Para o backend S3. |

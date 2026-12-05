@@ -28,6 +28,19 @@ class Settings(BaseSettings):
     # Abaixo das 10.000 unidades diárias, para sobrar cota para a publicação (Fase 11).
     youtube_quota_discovery_budget: int = Field(default=8000, ge=1, le=10000)
     discovery_max_videos_per_poll: int = Field(default=200, ge=1, le=5000)
+    # Cota diária total do projeto no Google; a publicação usa o que a descoberta não usou.
+    youtube_quota_daily_limit: int = Field(default=10000, ge=1)
+
+    # Publicação no YouTube (docs/adr/0016). Sem estas variáveis, a conexão do canal fica
+    # desligada e o painel avisa.
+    google_oauth_client_id: str | None = None
+    google_oauth_client_secret: SecretStr | None = None
+    google_oauth_redirect_uri: str | None = None
+    # Chave Fernet que cifra os tokens de renovação do YouTube guardados no banco.
+    token_encryption_key: SecretStr | None = None
+    # Categoria dos vídeos no YouTube: 22 é "Pessoas e blogs".
+    youtube_category_id: str = "22"
+    publish_timezone: str = "America/Sao_Paulo"
 
     # Abaixo deste espaço livre, novos arquivos são recusados.
     storage_min_free_gb: int = Field(default=20, ge=0)
@@ -55,7 +68,15 @@ class Settings(BaseSettings):
     cost_limit_daily_usd: float = Field(default=5.0, ge=0)
     cost_limit_monthly_usd: float = Field(default=50.0, ge=0)
 
-    @field_validator("youtube_api_key", "anthropic_api_key", mode="before")
+    @field_validator(
+        "youtube_api_key",
+        "anthropic_api_key",
+        "google_oauth_client_id",
+        "google_oauth_client_secret",
+        "google_oauth_redirect_uri",
+        "token_encryption_key",
+        mode="before",
+    )
     @classmethod
     def _empty_key_is_absent(cls, value: object) -> object:
         return value or None

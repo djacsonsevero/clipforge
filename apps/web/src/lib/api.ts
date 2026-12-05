@@ -294,6 +294,27 @@ export type QcReport = {
   problems: string[];
 };
 
+export type Publication = {
+  status: string;
+  youtube_video_id: string | null;
+  url: string | null;
+  privacy_status: string | null;
+  publish_at: string | null;
+  uploaded_at: string | null;
+  error_message: string | null;
+};
+
+export type YouTubeChannel = {
+  id: string;
+  channel_external_id: string;
+  title: string;
+  channel_profile_id: string | null;
+  is_active: boolean;
+  authorized_at: string;
+};
+
+export type YouTubeStatus = { configured: boolean; channels: YouTubeChannel[] };
+
 export type Clip = {
   id: string;
   candidate_id: string;
@@ -322,6 +343,7 @@ export type Clip = {
   authenticity: { score: number; warnings: string[]; compared: number } | null;
   contains_synthetic_media: boolean;
   reviewed_at: string | null;
+  publication: Publication | null;
   last_job: ClipJob | null;
   created_at: string;
   updated_at: string;

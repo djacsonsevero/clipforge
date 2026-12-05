@@ -16,7 +16,14 @@ import {
   Textarea,
 } from "@/components/ui";
 import { api, type Clip } from "@/lib/api";
-import { CLIP_STATUS_LABELS, formatBytes, formatClock, formatDateTime } from "@/lib/labels";
+import {
+  CLIP_STATUS_LABELS,
+  formatBytes,
+  formatClock,
+  formatDateTime,
+  PRIVACY_LABELS,
+  PUBLICATION_STATUS_LABELS,
+} from "@/lib/labels";
 
 const POLL_ACTIVE_MS = 5_000;
 
@@ -250,7 +257,9 @@ function ClipCard({ clip, onChanged }: { clip: Clip; onChanged: () => void }) {
             </pre>
           </div>
         )}
+        {clip.publication && <PublicationInfo clip={clip} />}
         {clip.status === "READY_FOR_REVIEW" && <ReviewForm clip={clip} onDone={onChanged} />}
+        {clip.status === "APPROVED" && <PublishForm clip={clip} onDone={onChanged} />}
         {["READY_FOR_REVIEW", "REJECTED", "FAILED"].includes(clip.status) && (
           <Regenerate clip={clip} onDone={onChanged} />
         )}
@@ -348,6 +357,77 @@ function ReviewForm({ clip, onDone }: { clip: Clip; onDone: () => void }) {
           Rejeitar
         </Button>
       </div>
+      <ErrorMessage message={error} />
+    </div>
+  );
+}
+
+function PublicationInfo({ clip }: { clip: Clip }) {
+  const publication = clip.publication;
+  if (!publication) return null;
+  return (
+    <div className="mt-4 text-sm">
+      <p>
+        <span className="text-muted">YouTube: </span>
+        {PUBLICATION_STATUS_LABELS[publication.status] ?? publication.status}
+        {publication.privacy_status &&
+          ` · ${PRIVACY_LABELS[publication.privacy_status] ?? publication.privacy_status}`}
+        {publication.publish_at && ` · agendado para ${formatDateTime(publication.publish_at)}`}
+      </p>
+      {publication.url && (
+        <a href={publication.url} target="_blank" rel="noreferrer" className="underline">
+          Abrir no YouTube
+        </a>
+      )}
+      {publication.error_message && <p className="text-down">{publication.error_message}</p>}
+    </div>
+  );
+}
+
+function PublishForm({ clip, onDone }: { clip: Clip; onDone: () => void }) {
+  const isAdmin = useIsAdmin();
+  const [privacy, setPrivacy] = useState("public");
+  const [when, setWhen] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!isAdmin) return null;
+
+  async function publish() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/clips/${clip.id}/publish`, {
+        method: "POST",
+        body: { privacy, publish_at: when ? new Date(when).toISOString() : null },
+      });
+      onDone();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mt-6 space-y-3 border-t border-border pt-5">
+      <h3 className="font-medium">Publicar no YouTube</h3>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Visibilidade" hint="Com agendamento, o vídeo sobe privado e abre no horário.">
+          <Select value={privacy} onChange={(e) => setPrivacy(e.target.value)} disabled={!!when}>
+            {Object.entries(PRIVACY_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Agendar para (opcional)" hint="Horário local; em branco, publica ao terminar o envio.">
+          <Input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
+        </Field>
+      </div>
+      <Button onClick={publish} disabled={busy}>
+        {when ? "Agendar publicação" : "Publicar"}
+      </Button>
       <ErrorMessage message={error} />
     </div>
   );
