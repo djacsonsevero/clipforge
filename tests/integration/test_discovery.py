@@ -644,6 +644,31 @@ def by_id(source_id: str) -> dict[str, SourceVideo]:
 BASE_VIEWS = {"v1": 100, "v2": 100, "v3": 100, "v4": 100, "v5": 100}
 
 
+@pytest.mark.usefixtures("full_episodes_only")
+def test_shorts_do_not_lower_the_channel_median(admin: TestClient) -> None:
+    channel = f"UC{uuid.uuid4().hex}"
+    source_id = authorized_source(admin)
+    episodes = {**BASE_VIEWS, "alto": 300}
+    shorts = {f"s{n}": 5 for n in range(10)}
+    catalog = audience_catalog(channel, episodes)
+    for video_id, count in shorts.items():
+        catalog.videos[video_id] = facts(
+            video_id,
+            channel_id=channel,
+            view_count=count,
+            published_at=MATURE,
+            title=f"Trecho {video_id} #shorts",
+            duration_seconds=90,
+        )
+    catalog.pages[0].extend(shorts)
+    run_discovery(source_id, catalog)
+
+    videos = by_id(source_id)
+    # A mediana vem só dos episódios completos (100), não dos Shorts (5).
+    assert videos["alto"].outlier_ratio == pytest.approx(3.0)
+    assert all(videos[video_id].outlier_ratio is None for video_id in shorts)
+
+
 def test_outlier_is_measured_against_its_own_channel(admin: TestClient) -> None:
     channel = f"UC{uuid.uuid4().hex}"
     source_id = authorized_source(admin)

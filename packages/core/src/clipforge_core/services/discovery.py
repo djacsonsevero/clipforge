@@ -303,12 +303,26 @@ def _store_new_videos(
     return channels
 
 
+CUT_REASONS = frozenset({OriginReason.CUT_VIDEO.value, OriginReason.CUT_CHANNEL.value})
+
+
+def _is_full_episode(video: SourceVideo, min_seconds: int) -> bool:
+    if video.rejection_reason in CUT_REASONS:
+        return False
+    return video.duration_seconds is None or video.duration_seconds >= min_seconds
+
+
 def update_audience(session: Session, channel_ids: Iterable[str], *, now: datetime) -> None:
     """Recalcula a razão de outlier e a demanda de todos os vídeos de cada canal.
 
     Um vídeo novo muda a mediana do canal, então os vizinhos também mudam. Vídeos expurgados ficam
     de fora: eles já não têm dados da API.
+
+    Só episódios completos entram na comparação (docs/adr/0010): Shorts e cortes do próprio canal
+    têm outra escala de views e derrubariam a mediana, inflando a razão de todo episódio. Eles
+    ficam sem razão.
     """
+    min_seconds = get_settings().source_min_duration_minutes * 60
     for channel_id in sorted(set(channel_ids)):
         videos = session.scalars(
             select(SourceVideo).where(
@@ -316,10 +330,11 @@ def update_audience(session: Session, channel_ids: Iterable[str], *, now: dateti
                 SourceVideo.metadata_purged_at.is_(None),
             )
         ).all()
+        comparable = [video for video in videos if _is_full_episode(video, min_seconds)]
         ratios = outlier_ratios(
             [
                 AudienceSample(video.source_video_id, video.view_count, video.published_at)
-                for video in videos
+                for video in comparable
             ],
             now=now,
         )
