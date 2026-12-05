@@ -48,6 +48,10 @@ GOOD = {
     "summary": "Um pastor abre a igreja a todos, e o bairro nunca mais foi o mesmo.",
     "thumbnail_text": "A decisão que mudou tudo",
     "thumbnail_keyword": "decisão",
+    "title_options": [
+        "Um pastor, uma decisão e um bairro transformado",
+        "a decisão que mudou o bairro",
+    ],
     "start_quote": "Ninguém esperava o que aconteceu",
     "end_quote": "a decisão mudou o bairro",
     "chapters": [

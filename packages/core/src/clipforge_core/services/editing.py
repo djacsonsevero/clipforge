@@ -20,6 +20,7 @@ from clipforge_core.domain.editing import (
     output_duration_ms,
     plan_segments,
     remap_chapters,
+    youtube_chapters,
 )
 from clipforge_core.domain.enums import (
     AssetKind,
@@ -27,6 +28,13 @@ from clipforge_core.domain.enums import (
     ClaimKind,
     ClipStatus,
     LicenseType,
+)
+from clipforge_core.domain.metadata import (
+    Credit,
+    RecentClip,
+    authenticity,
+    build_description,
+    title_options,
 )
 from clipforge_core.domain.relevance import queue_priority
 from clipforge_core.domain.thumbnail import ThumbnailLine, thumbnail_lines, thumbnail_words
@@ -62,6 +70,12 @@ LICENSE_NOTES = {
     LicenseType.OWN_CONTENT.value: "conteúdo próprio",
 }
 REGENERABLE = {ClipStatus.READY_FOR_REVIEW, ClipStatus.REJECTED, ClipStatus.FAILED}
+PUBLISHABLE_STATUSES = [
+    ClipStatus.READY_FOR_REVIEW.value,
+    ClipStatus.APPROVED.value,
+    ClipStatus.SCHEDULED.value,
+    ClipStatus.PUBLISHED.value,
+]
 
 
 def _candidate(session: Session, candidate_id: uuid.UUID) -> ClipCandidate:
@@ -177,6 +191,11 @@ class RenderPlan:
     thumbnail_lines: list[ThumbnailLine] = field(default_factory=list)
     # Instante do arquivo original de onde sai o quadro da capa, quando há vídeo.
     thumbnail_frame_ms: int = 0
+    summary: str | None = None
+    title_options: list[str] = field(default_factory=list)
+    episode: str = ""
+    episode_url: str | None = None
+    license_line: str = ""
     settings: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -193,6 +212,47 @@ def _brand_icon(profile: ChannelProfile | None) -> Path | None:
     if root not in candidate.parents or not candidate.is_file():
         return None
     return candidate
+
+
+LICENSE_LINES = {
+    LicenseType.CC_BY_SA.value: (
+        "Conteúdo sob licença Creative Commons BY-SA, conforme o episódio original. Este trecho "
+        "foi editado (silêncios encurtados, abertura e encerramento) e segue sob a mesma licença."
+    ),
+    LicenseType.CC_BY.value: (
+        "Conteúdo sob licença Creative Commons BY, conforme o episódio original. Este trecho foi "
+        "editado (silêncios encurtados, abertura e encerramento)."
+    ),
+    LicenseType.CC0.value: "Conteúdo em domínio público (CC0).",
+    LicenseType.PUBLIC_DOMAIN.value: "Conteúdo em domínio público.",
+    LicenseType.OWN_CONTENT.value: "Conteúdo próprio.",
+}
+
+
+def _license_line(license_type: str, program: str) -> str:
+    return LICENSE_LINES.get(license_type, f"Publicado com autorização de {program}.")
+
+
+def _recent_clips(session: Session, clip: Clip) -> list[RecentClip]:
+    """Os cortes recentes do mesmo canal, para o medidor de autenticidade."""
+    if clip.channel_profile_id is None:
+        return []
+    rows = session.execute(
+        select(Clip.title, Clip.source_video_id, Source.channel_name, Source.name)
+        .join(SourceVideo, SourceVideo.id == Clip.source_video_id)
+        .join(Source, Source.id == SourceVideo.source_id)
+        .where(
+            Clip.channel_profile_id == clip.channel_profile_id,
+            Clip.id != clip.id,
+            Clip.status.in_(PUBLISHABLE_STATUSES),
+        )
+        .order_by(Clip.updated_at.desc())
+        .limit(20)
+    )
+    return [
+        RecentClip(title, str(video_id), channel_name or name)
+        for title, video_id, channel_name, name in rows
+    ]
 
 
 def _credit(video: SourceVideo, program: str) -> str:
@@ -248,6 +308,11 @@ def build_plan(session: Session, clip_id: uuid.UUID) -> RenderPlan:
         thumbnail_text=" ".join(cover_words),
         thumbnail_lines=thumbnail_lines(cover_words, keyword),
         thumbnail_frame_ms=clip.start_ms + (clip.end_ms - clip.start_ms) // 3,
+        summary=candidate.summary,
+        title_options=title_options(clip.title, candidate.title_options),
+        episode=clean_overlay_text(video.title or "episódio", max_length=150),
+        episode_url=video.source_url or source.url,
+        license_line=_license_line(video.license_type, program),
         settings={
             "segments": len(segments),
             "removed_ms": (clip.end_ms - clip.start_ms) - output_duration_ms(segments),
@@ -292,6 +357,22 @@ def record_render(
     clip.chapters = plan.chapters
     clip.qc_report = qc
     clip.render_settings = {**plan.settings, "brand": plan.brand_name}
+    clip.title_options = plan.title_options
+    clip.description = build_description(
+        summary=plan.summary,
+        chapters_text=youtube_chapters(plan.chapters),
+        credit=Credit(
+            program=plan.program,
+            episode=plan.episode,
+            episode_url=plan.episode_url,
+            license_line=plan.license_line,
+        ),
+        disclaimer=plan.disclaimer,
+        call_to_action=plan.call_to_action,
+    )
+    clip.authenticity = authenticity(
+        clip.title, str(clip.source_video_id), plan.program, _recent_clips(session, clip)
+    ).as_dict()
     status = advance_clip(ClipStatus(clip.status), ClipStatus.RENDERED)
     if qc.get("passed"):
         clip.status = advance_clip(status, ClipStatus.READY_FOR_REVIEW).value

@@ -317,6 +317,9 @@ export type Clip = {
   has_captions: boolean;
   has_thumbnail: boolean;
   thumbnail_text: string | null;
+  title_options: string[];
+  description: string | null;
+  authenticity: { score: number; warnings: string[]; compared: number } | null;
   last_job: ClipJob | null;
   created_at: string;
   updated_at: string;

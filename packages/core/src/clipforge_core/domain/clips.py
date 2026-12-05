@@ -216,6 +216,7 @@ class RawCandidate:
     summary: str
     thumbnail_text: str
     thumbnail_keyword: str
+    title_options: Sequence[str]
     # Primeiras e últimas palavras do corte, copiadas da transcrição: são as âncoras.
     start_quote: str
     end_quote: str
@@ -238,6 +239,7 @@ class RawCandidate:
             summary=str(item.get("summary", "")),
             thumbnail_text=str(item.get("thumbnail_text", "")),
             thumbnail_keyword=str(item.get("thumbnail_keyword", "")),
+            title_options=[str(value) for value in item.get("title_options") or []],
             start_quote=str(item.get("start_quote", "")),
             end_quote=str(item.get("end_quote", "")),
             chapters=chapters,

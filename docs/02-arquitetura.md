@@ -114,3 +114,4 @@ Com Redis como broker e `acks_late`, uma tarefa mais longa que o `visibility_tim
 - [ADR-0011](adr/0011-editor-de-cortes-longos.md) — Editor de cortes longos
 - [ADR-0012](adr/0012-legendas-em-arquivo.md) — Legendas em arquivo para os cortes longos
 - [ADR-0013](adr/0013-capa-dos-cortes.md) — Capa dos cortes
+- [ADR-0014](adr/0014-metadados-e-autenticidade.md) — Metadados do corte e medidor de autenticidade

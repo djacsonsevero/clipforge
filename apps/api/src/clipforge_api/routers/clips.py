@@ -57,6 +57,9 @@ class ClipOut(BaseModel):
     has_captions: bool
     has_thumbnail: bool
     thumbnail_text: str | None
+    title_options: list[str]
+    description: str | None
+    authenticity: dict[str, Any] | None
     last_job: ClipJobOut | None
     created_at: datetime
     updated_at: datetime
@@ -100,6 +103,9 @@ def _to_out(clip: Clip, video_title: str | None, job: ProcessingJob | None) -> C
         has_captions=bool(clip.captions),
         has_thumbnail=clip.thumbnail_storage_key is not None,
         thumbnail_text=clip.thumbnail_text,
+        title_options=clip.title_options,
+        description=clip.description,
+        authenticity=clip.authenticity,
         last_job=ClipJobOut(
             id=job.id,
             status=job.status,

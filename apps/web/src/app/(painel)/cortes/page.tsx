@@ -191,6 +191,38 @@ function ClipCard({ clip }: { clip: Clip }) {
           </>
         )}
 
+        {clip.authenticity && (
+          <div className="mt-4 text-sm">
+            <p>
+              <span className="text-muted">Autenticidade em relação aos cortes recentes: </span>
+              <span className={clip.authenticity.score >= 70 ? "text-up" : "text-down"}>
+                {clip.authenticity.score}/100
+              </span>
+              <span className="text-muted"> ({clip.authenticity.compared} comparados)</span>
+            </p>
+            {clip.authenticity.warnings.length > 0 && (
+              <ul className="mt-1 list-disc pl-5 text-down">
+                {clip.authenticity.warnings.map((warning) => (
+                  <li key={warning}>{warning}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+
+        {clip.title_options.length > 0 && (
+          <div className="mt-4">
+            <p className="text-sm text-muted">Opções de título</p>
+            <ol className="mt-1 list-decimal space-y-1 pl-5 text-sm">
+              {clip.title_options.map((title) => (
+                <li key={title}>{title}</li>
+              ))}
+            </ol>
+          </div>
+        )}
+
+        {clip.description && <CopyBlock label="Descrição para o YouTube" text={clip.description} />}
+
         {clip.chapters.length > 0 && (
           <div className="mt-4">
             <div className="flex items-center justify-between gap-3">
@@ -206,6 +238,30 @@ function ClipCard({ clip }: { clip: Clip }) {
         )}
       </Card>
     </section>
+  );
+}
+
+function CopyBlock({ label, text }: { label: string; text: string }) {
+  const [copied, setCopied] = useState(false);
+
+  async function copy() {
+    await navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2_000);
+  }
+
+  return (
+    <div className="mt-4">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm text-muted">{label}</p>
+        <Button variant="secondary" onClick={copy}>
+          {copied ? "Copiado" : "Copiar"}
+        </Button>
+      </div>
+      <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap rounded-md border border-border p-3 text-sm">
+        {text}
+      </pre>
+    </div>
   );
 }
 

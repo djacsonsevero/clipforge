@@ -155,6 +155,7 @@ class ClipCandidate(TimestampMixin, Base):
     # Sugestão de 3 a 5 palavras para a capa e a palavra de destaque (docs/adr/0013).
     thumbnail_text: Mapped[str | None] = mapped_column(Text)
     thumbnail_keyword: Mapped[str | None] = mapped_column(Text)
+    title_options: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     # Capítulos conferidos na transcrição: título, início relativo ao corte e citação.
     chapters: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, server_default=text("'[]'::jsonb")
@@ -227,6 +228,11 @@ class Clip(TimestampMixin, Base):
     # Capa 1280x720 em JPEG e o texto usado nela (docs/adr/0013).
     thumbnail_storage_key: Mapped[str | None] = mapped_column(String(300))
     thumbnail_text: Mapped[str | None] = mapped_column(Text)
+    # Metadados para o upload (docs/adr/0014): títulos, descrição com crédito e o medidor de
+    # autenticidade, que compara o corte com os recentes do mesmo canal.
+    title_options: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    description: Mapped[str | None] = mapped_column(Text)
+    authenticity: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     rejection_reason: Mapped[str | None] = mapped_column(Text)
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")

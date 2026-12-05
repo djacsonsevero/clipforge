@@ -214,6 +214,16 @@ def test_candidate_becomes_a_branded_video_with_silence_removed(
     assert "Ninguém esperava" in srt
     assert item["has_captions"] is True
 
+    assert item["title_options"] == [
+        "A decisão que mudou o bairro",
+        "Um pastor, uma decisão e um bairro transformado",
+    ]
+    description = item["description"]
+    assert "Capítulos:\n0:00 A manhã de domingo" in description
+    assert "Trecho do episódio “Relatos de domingo”" in description
+    assert "Episódio completo: https://acervo.example/" in description
+    assert "conteúdo próprio" in description.casefold()
+    assert item["authenticity"]["score"] == 100
     assert item["has_thumbnail"] is True
     assert item["thumbnail_text"] == "A decisão que mudou tudo"
     cover = admin.get(f"/api/v1/clips/{clip_id}/thumbnail.jpg")
