@@ -86,6 +86,8 @@ ClipForge/
 | `ai` | `analyze_content`, `generate_candidates` | 2 | Dependem do orçamento e têm limite de taxa do fornecedor. |
 | `publish` | `publish_video` | 1 | Serial, para evitar duplicidade de upload e respeitar a cota. |
 
+Dentro de cada fila, a prioridade do Celery decide a ordem. Na fila `media`, ela vem do pré-score do vídeo, para o que tem mais demanda ser transcrito primeiro ([ADR-0008](adr/0008-radar-de-audiencia.md)).
+
 O serviço `worker` atende `default`, `ai` e `publish`. O `worker-media` atende só `media`, com um job por vez: a transcrição usa toda a CPU e alguns GB de memória, e não pode atrasar o agendador. O modelo é carregado a cada job, para a memória voltar ao sistema ao terminar.
 
 Com Redis como broker e `acks_late`, uma tarefa mais longa que o `visibility_timeout` seria entregue de novo e rodaria duas vezes. Por isso o `visibility_timeout` (5 h) é sempre maior que o limite máximo de uma tarefa (4 h), e um teste garante essa relação.
@@ -107,3 +109,4 @@ Com Redis como broker e `acks_late`, uma tarefa mais longa que o `visibility_tim
 - [ADR-0005](adr/0005-duas-maquinas-de-estado.md) — Duas máquinas de estado
 - [ADR-0006](adr/0006-sessoes-e-status-de-permissao.md) — Sessões no servidor e status de permissão sempre calculado
 - [ADR-0007](adr/0007-regras-da-descoberta.md) — Regras da descoberta
+- [ADR-0008](adr/0008-radar-de-audiencia.md) — Radar de audiência

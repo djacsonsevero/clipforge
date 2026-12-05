@@ -8,19 +8,31 @@ Cada fase termina com testes passando, integração validada, documentação atu
 | **2. Fontes** | Autenticação, papéis, CSRF, auditoria; CRUD de fontes; `source_permissions`; portão de permissão; painel "Fontes" | Teste comprova que fonte não autorizada nunca avança; alterações ficam auditadas | **Concluída** |
 | **3. Discovery** | `source_videos`, `processing_jobs`, Celery Beat, adaptador de YouTube (metadados), deduplicação, pré-score, atualização de 30 dias, estado `AWAITING_ASSET` | Fonte real gera vídeos sem duplicar; cota monitorada | **Concluída** |
 | **4. Transcrição** | `packages/storage`, envio manual e `direct_url`, `extract_audio`, faster-whisper, segmentos com palavras, painel de armazenamento. Retenção de originais e anexo de comprovante ficaram para a Fase 10, quando houver cortes e revisão | Vídeo enviado vira transcrição com timestamps por palavra | **Concluída** |
-| **5. IA de seleção** | `packages/ai`, `packages/content`, candidatos validados, score híbrido, filtros de conteúdo, classificação de alegações, controle de custos | Conjunto de vídeos de referência gera candidatos revisados; citação alterada é sempre descartada; limite de custo pausa o trabalho | Próxima |
+| **4.5 Radar de audiência** | Views na mesma chamada de metadados, razão de outlier por canal, fator de demanda no pré-score, prioridade na fila de mídia ([ADR-0008](adr/0008-radar-de-audiencia.md)) | Vídeo acima da mediana do canal sobe na fila sem gastar cota extra; o expurgo de 30 dias apaga as views | **Concluída** |
+| **5. IA de seleção** | `packages/ai`, `packages/content`, candidatos validados, score híbrido, filtros de conteúdo, classificação de alegações, controle de custos, **perfil de canal** (nicho, tom, preset, modelo de thumbnail, glossário, horários), que o prompt de seleção usa | Conjunto de vídeos de referência gera candidatos revisados; citação alterada é sempre descartada; limite de custo pausa o trabalho | Próxima |
 | **6. Editor** | `packages/video`, reenquadramento, presets, branding, normalização | Corte renderizado em 1080×1920 com áudio em -14 LUFS | |
 | **7. Legendas** | SRT, VTT, ASS, destaque de palavras, quebra de linha, configuração de estilo | Legenda embutida sincronizada, conferida no QC | |
 | **8. Thumbnail** | Templates A–E, conceito por IA, composição | Thumbnail válida para cada corte | |
-| **9. Metadata e qualidade** | 5 títulos avaliados, descrição com créditos, `quality_check` completo | Sem crédito ou com erro técnico, não há aprovação | |
-| **10. Dashboard e Revisão** | Cards, tela de Revisão (aprovar, editar, rejeitar, regenerar), logs de jobs, custos | Corte percorre do candidato à aprovação pelo painel | |
+| **9. Metadata e qualidade** | 5 títulos avaliados, descrição com créditos, `quality_check` completo, **medidor de autenticidade** (semelhança entre os últimos cortes do canal em título, thumbnail, preset e duração, contra o risco E3) | Sem crédito ou com erro técnico, não há aprovação | |
+| **10. Dashboard e Revisão** | Cards, tela de Revisão (aprovar, editar, rejeitar, regenerar), logs de jobs, custos, **avisos pelo Telegram** (bot próprio sem LLM, só para IDs autorizados, com aprovar e rejeitar auditados) | Corte percorre do candidato à aprovação pelo painel | |
 | **11. YouTube** | OAuth, tokens cifrados, upload, agendamento, playlist, calendário, `AUTO_MODE`/`AUTO_PUBLISH` | Upload real validado (restrição E5); repetir o job não duplica; permissão expirada bloqueia | |
-| **12. Analytics** | Coleta diária, `CONTENT_SCORE`, relatórios por tema, duração, hook e horário | Histórico coletado e relatórios explicáveis | |
+| **12. Analytics** | Coleta diária, `CONTENT_SCORE`, relatórios por tema, duração, hook e horário, receita estimada e custo por corte publicado | Histórico coletado e relatórios explicáveis | |
 | **13. Otimização** | Uso das métricas nos scores, S3, GPU opcional | Meta de 10 vídeos/semana sustentada por 4 semanas | |
 
 ## Marco de produto
 
 O primeiro resultado que dá valor real é a **Fase 7**: de um vídeo próprio enviado até um corte legendado para baixar, publicando à mão. Convém usá-lo por algumas semanas antes de investir nas fases de automação, pois isso mostra se a seleção de cortes é boa o bastante.
+
+## Implantação na VPS (no radar)
+
+O ClipForge vai rodar na VPS do responsável, que já hospeda outras aplicações, e será acessado por **`clipforge.deventure.com.br`**. Ainda não foi feito; estas são as condições para fazer sem afetar o que já está lá:
+
+1. **Levantamento antes de tudo, sem alterar nada:** o que já roda na VPS, portas ocupadas, proxy reverso existente, CPU, memória e disco livres, versão do Docker.
+2. **Isolamento:** projeto Compose próprio (`name: clipforge`, já configurado), redes e volumes próprios, comandos sempre com `-p clipforge`. O único serviço com porta é o Nginx, ligado só a `127.0.0.1`. Nada de `network_mode: host` nem de mexer em contêineres alheios.
+3. **Limites de recursos:** `cpus` e `mem_limit` por serviço, sobretudo no `worker-media`, já que a transcrição ocupa toda a CPU que encontrar. Os valores saem do levantamento do item 1.
+4. **Borda:** o proxy reverso da VPS encaminha o subdomínio para `127.0.0.1:8080`, com TLS (Let's Encrypt). Se não houver proxy, um Caddy ou Nginx do host faz esse papel.
+5. **DNS:** na zona do domínio na HostGator, um registro `A` para `clipforge` apontando para o IP da VPS. A HostGator só resolve o nome; o tráfego vai direto para a VPS.
+6. **Segredos:** o `.env` fica só na VPS, com permissão restrita, nunca no repositório.
 
 ## Pendências fora do código
 

@@ -67,7 +67,7 @@ stateDiagram-v2
 | 12 | `publish_video` | publish | **portão + QC** → vídeo no YouTube | 1 h | 5 |
 | 13 | `collect_analytics` | default | publicações → `analytics` | 10 min | 5 |
 
-Todo job grava uma linha em `processing_jobs` com status, tentativa, prioridade, erro, duração e custo. Retries usam espera exponencial com variação aleatória. Erros permanentes (permissão negada, arquivo corrompido) não são repetidos.
+Todo job grava uma linha em `processing_jobs` com status, tentativa, prioridade, erro, duração e custo. Os jobs de mídia herdam a prioridade do pré-score do vídeo: com um job por vez, o vídeo de maior demanda é transcrito primeiro. Retries usam espera exponencial com variação aleatória. Erros permanentes (permissão negada, arquivo corrompido) não são repetidos.
 
 **Todo job é idempotente.** A `idempotency_key` (por exemplo, `render_clip:<clip_id>:<versão>`) impede o trabalho duplicado, e isso é o que torna seguro repetir um job depois de uma queda. Uma mensagem reentregue não executa o job de novo, e um job que não terminou (como o de um worker que morreu) é encerrado como `STALE` pelo ciclo seguinte do agendador.
 
