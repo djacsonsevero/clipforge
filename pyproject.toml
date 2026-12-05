@@ -33,6 +33,7 @@ ignore = ["S101"]
 
 [tool.ruff.lint.isort]
 known-first-party = [
+    "clipforge_ai",
     "clipforge_api",
     "clipforge_core",
     "clipforge_storage",
@@ -47,7 +48,15 @@ known-first-party = [
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["apps/api/src", "apps/worker/src", "packages/core/src", "packages/storage/src", "packages/transcription/src", "packages/youtube/src"]
+files = [
+    "apps/api/src",
+    "apps/worker/src",
+    "packages/ai/src",
+    "packages/core/src",
+    "packages/storage/src",
+    "packages/transcription/src",
+    "packages/youtube/src",
+]
 exclude = ["migrations/"]
 
 [[tool.mypy.overrides]]

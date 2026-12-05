@@ -29,7 +29,7 @@ from clipforge_core.models import (
     VideoAsset,
 )
 from clipforge_core.queue import QueueName
-from clipforge_core.services import jobs
+from clipforge_core.services import clip_selection, jobs
 from clipforge_core.services.audit import record_audit
 from clipforge_core.services.discovery import check_video_usage
 from clipforge_core.services.errors import ConflictError, InvalidInputError, NotFoundError
@@ -274,8 +274,13 @@ def request_retry(
     if not check_video_usage(session, video_id).allowed:
         raise ConflictError("Este vídeo não está liberado para uso.")
     original = get_asset(session, video_id, AssetKind.ORIGINAL)
+    transcribed = get_active_transcript(session, video_id) is not None
     current = VideoStatus.FAILED
-    target = VideoStatus.DOWNLOADED if original else VideoStatus.AWAITING_ASSET
+    if transcribed:
+        # Já transcrito: a falha foi na análise, e só ela precisa ser refeita.
+        target = VideoStatus.TRANSCRIBED
+    else:
+        target = VideoStatus.DOWNLOADED if original else VideoStatus.AWAITING_ASSET
     video.processing_status = advance(current, target).value
     video.rejection_reason = None
     record_audit(
@@ -286,6 +291,8 @@ def request_retry(
         entity_id=video_id,
         ip=ip,
     )
+    if transcribed:
+        return clip_selection.create_selection_job(session, video, f"retry:{uuid.uuid4().hex}")
     return _create_extract_job(session, video) if original else None
 
 

@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -35,10 +35,31 @@ class Settings(BaseSettings):
     whisper_device: Literal["cpu", "cuda", "auto"] = "cpu"
     whisper_compute_type: str = "int8"
 
-    @field_validator("youtube_api_key", mode="before")
+    # Seleção de cortes por IA (docs/adr/0009). Só o worker recebe a chave.
+    llm_provider: Literal["anthropic"] = "anthropic"
+    anthropic_api_key: SecretStr | None = None
+    llm_model: str = "claude-opus-5-5"
+    # Triagem dos vídeos longos: escolhe quais trechos o modelo principal analisa.
+    llm_model_cheap: str = "claude-haiku-5-5"
+    llm_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
+    clip_min_seconds: int = Field(default=30, ge=5, le=600)
+    clip_max_seconds: int = Field(default=90, ge=10, le=900)
+    clip_min_score: int = Field(default=60, ge=0, le=100)
+    # Acima disto, a triagem escolhe os trechos mais promissores.
+    analysis_max_blocks: int = Field(default=12, ge=1, le=100)
+    cost_limit_daily_usd: float = Field(default=5.0, ge=0)
+    cost_limit_monthly_usd: float = Field(default=50.0, ge=0)
+
+    @field_validator("youtube_api_key", "anthropic_api_key", mode="before")
     @classmethod
     def _empty_key_is_absent(cls, value: object) -> object:
         return value or None
+
+    @model_validator(mode="after")
+    def _clip_range_is_valid(self) -> "Settings":
+        if self.clip_min_seconds >= self.clip_max_seconds:
+            raise ValueError("CLIP_MIN_SECONDS precisa ser menor que CLIP_MAX_SECONDS.")
+        return self
 
 
 @lru_cache

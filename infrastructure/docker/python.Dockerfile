@@ -22,6 +22,7 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 COPY apps/api/pyproject.toml apps/api/pyproject.toml
 COPY apps/worker/pyproject.toml apps/worker/pyproject.toml
+COPY packages/ai/pyproject.toml packages/ai/pyproject.toml
 COPY packages/core/pyproject.toml packages/core/pyproject.toml
 COPY packages/storage/pyproject.toml packages/storage/pyproject.toml
 COPY packages/transcription/pyproject.toml packages/transcription/pyproject.toml
@@ -42,6 +43,7 @@ RUN apt-get update \
     && apt-get install --yes --no-install-recommends ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 RUN uv sync --frozen --no-dev --no-install-workspace --package clipforge-worker
+COPY packages/ai packages/ai
 COPY packages/core packages/core
 COPY packages/storage packages/storage
 COPY packages/transcription packages/transcription
@@ -57,6 +59,7 @@ RUN apt-get update \
     && apt-get install --yes --no-install-recommends ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 RUN uv sync --frozen --all-packages --no-install-workspace
+COPY packages/ai packages/ai
 COPY packages/core packages/core
 COPY packages/storage packages/storage
 COPY packages/transcription packages/transcription

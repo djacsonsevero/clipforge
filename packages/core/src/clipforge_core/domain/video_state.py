@@ -12,10 +12,16 @@ ALLOWED_TRANSITIONS: dict[VideoStatus, frozenset[VideoStatus]] = {
     VideoStatus.DOWNLOADED: frozenset({VideoStatus.TRANSCRIBING, VideoStatus.FAILED}),
     VideoStatus.TRANSCRIBING: frozenset({VideoStatus.TRANSCRIBED, VideoStatus.FAILED}),
     VideoStatus.TRANSCRIBED: frozenset({VideoStatus.ANALYZING}),
-    VideoStatus.ANALYZING: frozenset({VideoStatus.CANDIDATES_FOUND, VideoStatus.FAILED}),
-    VideoStatus.CANDIDATES_FOUND: frozenset(),
+    # Volta a TRANSCRIBED quando o orçamento de IA acaba no meio: a análise continua depois.
+    VideoStatus.ANALYZING: frozenset(
+        {VideoStatus.CANDIDATES_FOUND, VideoStatus.FAILED, VideoStatus.TRANSCRIBED}
+    ),
+    # Nova análise, por exemplo depois de mudar o perfil do canal.
+    VideoStatus.CANDIDATES_FOUND: frozenset({VideoStatus.ANALYZING}),
     # Só por pedido de uma pessoa: de volta à etapa de onde dá para continuar.
-    VideoStatus.FAILED: frozenset({VideoStatus.DOWNLOADED, VideoStatus.AWAITING_ASSET}),
+    VideoStatus.FAILED: frozenset(
+        {VideoStatus.DOWNLOADED, VideoStatus.AWAITING_ASSET, VideoStatus.TRANSCRIBED}
+    ),
 }
 
 

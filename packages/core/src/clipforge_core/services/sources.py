@@ -24,6 +24,7 @@ from clipforge_core.domain.permissions import (
 )
 from clipforge_core.models import Source, SourcePermission
 from clipforge_core.services.audit import record_audit
+from clipforge_core.services.channel_profiles import ensure_exists as ensure_profile_exists
 from clipforge_core.services.errors import ConflictError, InvalidInputError, NotFoundError
 
 # Sem cadastro de canais até a Fase 11, assume-se o caso mais restritivo.
@@ -55,6 +56,7 @@ class SourceFields:
     language: str
     poll_interval_minutes: int
     notes: str | None
+    channel_profile_id: uuid.UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -207,6 +209,7 @@ def _fields_snapshot(source: Source) -> dict[str, Any]:
         "language": source.language,
         "poll_interval_minutes": source.poll_interval_minutes,
         "notes": source.notes,
+        "channel_profile_id": str(source.channel_profile_id) if source.channel_profile_id else None,
     }
 
 
@@ -214,6 +217,7 @@ def create_source(
     session: Session, fields: SourceFields, *, actor_id: uuid.UUID, ip: str | None
 ) -> SourceView:
     """Toda fonte nasce PENDING: autorizar é um ato separado, com fundamento registrado."""
+    ensure_profile_exists(session, fields.channel_profile_id)
     source = Source(
         id=uuid.uuid4(),
         name=fields.name,
@@ -224,6 +228,7 @@ def create_source(
         language=fields.language,
         poll_interval_minutes=fields.poll_interval_minutes,
         notes=fields.notes,
+        channel_profile_id=fields.channel_profile_id,
         created_by=actor_id,
     )
     session.add(source)
@@ -260,6 +265,7 @@ def update_source(
     ip: str | None,
 ) -> SourceView:
     source = _active_source(session, source_id)
+    ensure_profile_exists(session, fields.channel_profile_id)
     before = _fields_snapshot(source)
     url_changed = fields.url != source.url
     source.name = fields.name
@@ -270,6 +276,7 @@ def update_source(
     source.language = fields.language
     source.poll_interval_minutes = fields.poll_interval_minutes
     source.notes = fields.notes
+    source.channel_profile_id = fields.channel_profile_id
     try:
         session.flush()
     except IntegrityError as exc:

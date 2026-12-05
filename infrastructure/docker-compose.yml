@@ -12,6 +12,15 @@ x-python-env: &python-env
   DISCOVERY_MAX_VIDEOS_PER_POLL: ${DISCOVERY_MAX_VIDEOS_PER_POLL:-200}
   STORAGE_MIN_FREE_GB: ${STORAGE_MIN_FREE_GB:-20}
   UPLOAD_MAX_GB: ${UPLOAD_MAX_GB:-20}
+  LLM_MODEL: ${LLM_MODEL:-claude-opus-5-5}
+  LLM_MODEL_CHEAP: ${LLM_MODEL_CHEAP:-claude-haiku-5-5}
+  LLM_EFFORT: ${LLM_EFFORT:-medium}
+  CLIP_MIN_SECONDS: ${CLIP_MIN_SECONDS:-30}
+  CLIP_MAX_SECONDS: ${CLIP_MAX_SECONDS:-90}
+  CLIP_MIN_SCORE: ${CLIP_MIN_SCORE:-60}
+  ANALYSIS_MAX_BLOCKS: ${ANALYSIS_MAX_BLOCKS:-12}
+  COST_LIMIT_DAILY_USD: ${COST_LIMIT_DAILY_USD:-5}
+  COST_LIMIT_MONTHLY_USD: ${COST_LIMIT_MONTHLY_USD:-50}
 
 services:
   postgres:
@@ -106,6 +115,7 @@ services:
       <<: *python-env
       CELERY_WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
       YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     volumes:
       - media_data:/data/media
     depends_on:
@@ -113,7 +123,7 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
-    # Único serviço da aplicação com saída para a internet: é ele quem fala com o YouTube.
+    # Com o worker-media, os únicos com saída para a internet: este fala com o YouTube e a IA.
     networks: [backend, egress]
     healthcheck:
       test: ["CMD-SHELL", "celery -A clipforge_worker.app inspect ping --destination celery@$$HOSTNAME --timeout 5"]

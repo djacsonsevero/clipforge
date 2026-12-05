@@ -87,3 +87,84 @@ class AcquisitionMethod(StrEnum):
     DIRECT_URL = "direct_url"
     # Gerado aqui a partir de outro arquivo, como o áudio extraído de um vídeo.
     DERIVED = "derived"
+
+
+class EditingPreset(StrEnum):
+    CLEAN = "CLEAN"
+    DYNAMIC = "DYNAMIC"
+    DOCUMENTARY = "DOCUMENTARY"
+    DEBATE = "DEBATE"
+    CONSPIRACY = "CONSPIRACY"
+
+
+class ThumbnailTemplate(StrEnum):
+    A = "A"
+    B = "B"
+    C = "C"
+    D = "D"
+    E = "E"
+
+
+class MomentType(StrEnum):
+    REVELATION = "REVELATION"
+    CONFLICT = "CONFLICT"
+    QUESTION = "QUESTION"
+    STORY = "STORY"
+    INSIGHT = "INSIGHT"
+    EXPLANATION = "EXPLANATION"
+    EMOTION = "EMOTION"
+    HUMOR = "HUMOR"
+    OTHER = "OTHER"
+
+
+class CandidateStatus(StrEnum):
+    # Passou na validação e no score mínimo: segue para edição e revisão.
+    PROPOSED = "PROPOSED"
+    # Score baixo ou incompleto: fica registrado para calibrar o score.
+    DISCARDED = "DISCARDED"
+    # Categoria bloqueada pela política de conteúdo.
+    BLOCKED = "BLOCKED"
+
+
+class CandidateTier(StrEnum):
+    EXCELLENT = "EXCELLENT"
+    VERY_GOOD = "VERY_GOOD"
+    GOOD = "GOOD"
+    ACCEPTABLE = "ACCEPTABLE"
+    BELOW_MINIMUM = "BELOW_MINIMUM"
+
+
+class ClaimKind(StrEnum):
+    """Classifica e sinaliza; não atesta verdade (docs/01, A10)."""
+
+    CLAIM = "CLAIM"
+    OPINION = "OPINION"
+    FACT = "FACT"
+    SPECULATION = "SPECULATION"
+    UNVERIFIED = "UNVERIFIED"
+
+
+class SensitivityCategory(StrEnum):
+    """Tema religioso ou controverso, por si só, nunca é uma categoria (docs/01, A11)."""
+
+    SEXUAL_CONTENT_MINORS = "SEXUAL_CONTENT_MINORS"
+    SEXUAL_CONTENT = "SEXUAL_CONTENT"
+    GRAPHIC_VIOLENCE = "GRAPHIC_VIOLENCE"
+    HATE_SPEECH = "HATE_SPEECH"
+    HARASSMENT = "HARASSMENT"
+    SELF_HARM = "SELF_HARM"
+    DANGEROUS_ACTS = "DANGEROUS_ACTS"
+    HEALTH_MISINFORMATION = "HEALTH_MISINFORMATION"
+    PERSONAL_DATA = "PERSONAL_DATA"
+
+
+class PolicyAction(StrEnum):
+    ALLOW = "allow"
+    FLAG = "flag"
+    BLOCK = "block"
+
+
+class LlmCallStatus(StrEnum):
+    SUCCEEDED = "SUCCEEDED"
+    REFUSED = "REFUSED"
+    TRUNCATED = "TRUNCATED"

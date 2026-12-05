@@ -1,4 +1,5 @@
 from clipforge_core.models.audit import AuditEvent
+from clipforge_core.models.clip import ChannelProfile, ClipCandidate, ContentPolicy, LlmCall
 from clipforge_core.models.job import ProcessingJob, ProcessingLog
 from clipforge_core.models.media import Transcript, TranscriptSegment, VideoAsset
 from clipforge_core.models.quota import ApiQuotaUsage
@@ -10,6 +11,10 @@ from clipforge_core.models.video import SourceVideo
 __all__ = [
     "ApiQuotaUsage",
     "AuditEvent",
+    "ChannelProfile",
+    "ClipCandidate",
+    "ContentPolicy",
+    "LlmCall",
     "ProcessingJob",
     "ProcessingLog",
     "Setting",
