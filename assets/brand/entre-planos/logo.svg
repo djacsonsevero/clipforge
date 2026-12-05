@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="240" viewBox="0 0 960 240" role="img" aria-labelledby="titulo">
+  <title id="titulo">Entre Planos</title>
+  <defs>
+    <radialGradient id="luz" cx="50%" cy="58%" r="50%">
+      <stop offset="0" stop-color="#B9A7FF" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#B9A7FF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="960" height="240" rx="28" fill="#14112B"/>
+  <!-- Portal em arco: a passagem entre o plano físico e o espiritual. -->
+  <circle cx="132" cy="138" r="70" fill="url(#luz)"/>
+  <path d="M82 200 V118 A50 50 0 0 1 182 118 V200" fill="none" stroke="#E8C26A" stroke-width="10"/>
+  <circle cx="132" cy="140" r="9" fill="#FFFFFF"/>
+  <text x="236" y="122" fill="#FFFFFF"
+        font-family="Cinzel, 'Times New Roman', serif" font-weight="600" font-size="78"
+        letter-spacing="6">ENTRE</text>
+  <text x="238" y="190" fill="#E8C26A"
+        font-family="Cinzel, 'Times New Roman', serif" font-weight="600" font-size="60"
+        letter-spacing="14">PLANOS</text>
+</svg>

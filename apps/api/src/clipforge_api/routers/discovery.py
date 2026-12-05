@@ -97,11 +97,20 @@ def list_videos(
     source_id: uuid.UUID | None = None,
     status: VideoStatus | None = None,
     q: Annotated[str | None, Query(max_length=200)] = None,
+    published_within_days: Annotated[int | None, Query(ge=1, le=3650)] = None,
+    order: service.VideoOrder = service.VideoOrder.RELEVANCE,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> VideoListOut:
     views, total = service.list_videos(
-        db, source_id=source_id, status=status, search=q, limit=limit, offset=offset
+        db,
+        source_id=source_id,
+        status=status,
+        search=q,
+        published_within_days=published_within_days,
+        order=order,
+        limit=limit,
+        offset=offset,
     )
     return VideoListOut(items=[_video_out(view) for view in views], total=total)
 

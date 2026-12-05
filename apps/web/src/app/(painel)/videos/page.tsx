@@ -58,6 +58,8 @@ export default function VideosPage() {
   const [overview, setOverview] = useState<DiscoveryStatus | null>(null);
   const [status, setStatus] = useState("");
   const [search, setSearch] = useState("");
+  const [period, setPeriod] = useState("");
+  const [order, setOrder] = useState("relevance");
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -65,6 +67,8 @@ export default function VideosPage() {
     if (sourceId) params.set("source_id", sourceId);
     if (status) params.set("status", status);
     if (search) params.set("q", search);
+    if (period) params.set("published_within_days", period);
+    params.set("order", order);
     try {
       const [data, current] = await Promise.all([
         api<{ items: Video[]; total: number }>(`/discovery/videos?${params}`),
@@ -77,7 +81,7 @@ export default function VideosPage() {
     } catch (err) {
       setError((err as Error).message);
     }
-  }, [sourceId, status, search]);
+  }, [sourceId, status, search, period, order]);
 
   useEffect(() => {
     load();
@@ -115,7 +119,7 @@ export default function VideosPage() {
         </dl>
       )}
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-2">
+      <div className="mb-4 grid gap-3 sm:grid-cols-4">
         <Field label="Buscar por título">
           <Input value={search} onChange={(e) => setSearch(e.target.value)} />
         </Field>
@@ -127,6 +131,23 @@ export default function VideosPage() {
                 {label}
               </option>
             ))}
+          </Select>
+        </Field>
+        <Field label="Publicados">
+          <Select value={period} onChange={(e) => setPeriod(e.target.value)}>
+            <option value="">Em qualquer data</option>
+            <option value="30">Nos últimos 30 dias</option>
+            <option value="90">Nos últimos 3 meses</option>
+            <option value="180">Nos últimos 6 meses</option>
+            <option value="365">No último ano</option>
+          </Select>
+        </Field>
+        <Field label="Ordenar por">
+          <Select value={order} onChange={(e) => setOrder(e.target.value)}>
+            <option value="relevance">Pré-score</option>
+            <option value="views">Mais views</option>
+            <option value="outlier">Acima da média do canal</option>
+            <option value="recent">Mais recentes</option>
           </Select>
         </Field>
       </div>

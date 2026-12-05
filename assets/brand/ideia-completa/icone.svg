@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="titulo">
-  <title id="titulo">Ideia Completa (ícone)</title>
-  <rect width="512" height="512" rx="96" fill="#111318"/>
-  <path d="M176 112 H112 V400 H176" fill="none" stroke="#F5A524" stroke-width="40" stroke-linecap="square"/>
-  <path d="M336 112 H400 V400 H336" fill="none" stroke="#F5A524" stroke-width="40" stroke-linecap="square"/>
-  <text x="256" y="300" text-anchor="middle" fill="#FFFFFF"
-        font-family="Montserrat, 'Arial Black', sans-serif" font-weight="800" font-size="150">IC</text>
-</svg>

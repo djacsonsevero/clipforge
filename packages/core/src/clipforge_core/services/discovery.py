@@ -4,9 +4,10 @@ import uuid
 from collections.abc import Iterable, Iterator
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
+from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import UnaryExpression, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -600,20 +601,42 @@ def _refresh_is_due(session: Session, now: datetime, *, can_call_api: bool) -> b
     return session.scalar(_videos_due_query(now).limit(1)) is not None
 
 
+class VideoOrder(StrEnum):
+    RELEVANCE = "relevance"
+    VIEWS = "views"
+    OUTLIER = "outlier"
+    RECENT = "recent"
+
+
+VIDEO_ORDERING: dict[VideoOrder, UnaryExpression[Any]] = {
+    VideoOrder.RELEVANCE: SourceVideo.relevance_score.desc().nulls_last(),
+    VideoOrder.VIEWS: SourceVideo.view_count.desc().nulls_last(),
+    # Acima da mediana do próprio canal: o sinal de demanda do radar (docs/adr/0008).
+    VideoOrder.OUTLIER: SourceVideo.outlier_ratio.desc().nulls_last(),
+    VideoOrder.RECENT: SourceVideo.published_at.desc().nulls_last(),
+}
+
+
 def list_videos(
     session: Session,
     *,
     source_id: uuid.UUID | None = None,
     status: VideoStatus | None = None,
     search: str | None = None,
+    published_within_days: int | None = None,
+    order: VideoOrder = VideoOrder.RELEVANCE,
     limit: int = 50,
     offset: int = 0,
+    now: datetime | None = None,
 ) -> tuple[list[VideoView], int]:
     query = select(SourceVideo).order_by(
-        SourceVideo.relevance_score.desc().nulls_last(),
+        VIDEO_ORDERING[order],
         SourceVideo.created_at.desc(),
         SourceVideo.id,
     )
+    if published_within_days is not None:
+        since = (now or datetime.now(UTC)) - timedelta(days=published_within_days)
+        query = query.where(SourceVideo.published_at >= since)
     if source_id is not None:
         query = query.where(SourceVideo.source_id == source_id)
     if status is not None:

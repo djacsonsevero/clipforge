@@ -177,6 +177,30 @@ def test_cut_channel_cannot_be_a_source(admin: TestClient, name: str, url: str) 
     assert "canal de cortes" in response.json()["detail"]
 
 
+def test_videos_can_be_filtered_by_age_and_ordered_by_views(admin: TestClient) -> None:
+    source_id = authorized_source(admin)
+    now = datetime.now(UTC)
+    catalog = FakeCatalog(
+        [["novo", "medio", "velho"]],
+        {
+            "novo": facts("novo", published_at=now - timedelta(days=10), view_count=5_000),
+            "medio": facts("medio", published_at=now - timedelta(days=120), view_count=90_000),
+            "velho": facts("velho", published_at=now - timedelta(days=400), view_count=900_000),
+        },
+    )
+    run_discovery(source_id, catalog)
+
+    def listed(**params: Any) -> list[str]:
+        response = admin.get(VIDEOS, params={"source_id": source_id, **params})
+        assert response.status_code == 200, response.text
+        return [item["source_video_id"] for item in response.json()["items"]]
+
+    assert listed(order="views") == ["velho", "medio", "novo"]
+    assert listed(order="views", published_within_days=180) == ["medio", "novo"]
+    assert listed(order="recent", published_within_days=180) == ["novo", "medio"]
+    assert admin.get(VIDEOS, params={"order": "inventada"}).status_code == 422
+
+
 # Portão de permissão
 
 

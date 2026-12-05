@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="titulo">
+  <title id="titulo">Entre Planos (ícone)</title>
+  <defs>
+    <radialGradient id="luz" cx="50%" cy="56%" r="48%">
+      <stop offset="0" stop-color="#B9A7FF" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#B9A7FF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="#14112B"/>
+  <circle cx="256" cy="292" r="190" fill="url(#luz)"/>
+  <path d="M136 436 V236 A120 120 0 0 1 376 236 V436" fill="none" stroke="#E8C26A" stroke-width="26"/>
+  <circle cx="256" cy="296" r="24" fill="#FFFFFF"/>
+</svg>
