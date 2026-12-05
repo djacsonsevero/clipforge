@@ -27,6 +27,7 @@ class SourceIn(BaseModel):
     language: str = Field(default="pt-BR", pattern=LANGUAGE_PATTERN.pattern)
     poll_interval_minutes: int = Field(default=360, ge=15, le=10080)
     notes: str | None = Field(default=None, max_length=5000)
+    channel_profile_id: uuid.UUID | None = None
 
     def to_fields(self) -> service.SourceFields:
         return service.SourceFields(
@@ -37,6 +38,7 @@ class SourceIn(BaseModel):
             language=self.language,
             poll_interval_minutes=self.poll_interval_minutes,
             notes=self.notes,
+            channel_profile_id=self.channel_profile_id,
         )
 
 
@@ -90,6 +92,7 @@ class SourceOut(BaseModel):
     language: str
     poll_interval_minutes: int
     notes: str | None
+    channel_profile_id: uuid.UUID | None
     last_polled_at: datetime | None
     archived_at: datetime | None
     created_at: datetime
@@ -136,6 +139,7 @@ def _to_out(view: SourceView) -> SourceOut:
         language=source.language,
         poll_interval_minutes=source.poll_interval_minutes,
         notes=source.notes,
+        channel_profile_id=source.channel_profile_id,
         last_polled_at=source.last_polled_at,
         archived_at=source.archived_at,
         created_at=source.created_at,
