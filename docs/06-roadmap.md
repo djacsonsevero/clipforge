@@ -25,7 +25,7 @@ O primeiro resultado que dá valor real é a **Fase 7**: de um vídeo próprio e
 
 ## Implantação na VPS (no radar)
 
-O ClipForge vai rodar na VPS do responsável, que já hospeda outras aplicações, e será acessado por **`clipforge.deventure.com.br`**. Ainda não foi feito; estas são as condições para fazer sem afetar o que já está lá:
+O ClipForge vai rodar na VPS do responsável, que já hospeda outras aplicações, e será acessado por **`clipforge.devnture.com.br`**. Ainda não foi feito; estas são as condições para fazer sem afetar o que já está lá:
 
 1. **Levantamento antes de tudo, sem alterar nada:** o que já roda na VPS, portas ocupadas, proxy reverso existente, CPU, memória e disco livres, versão do Docker.
 2. **Isolamento:** projeto Compose próprio (`name: clipforge`, já configurado), redes e volumes próprios, comandos sempre com `-p clipforge`. O único serviço com porta é o Nginx, ligado só a `127.0.0.1`. Nada de `network_mode: host` nem de mexer em contêineres alheios.
