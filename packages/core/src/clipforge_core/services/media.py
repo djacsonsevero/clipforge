@@ -18,6 +18,7 @@ from clipforge_core.domain.enums import (
     SourcePlatform,
     VideoStatus,
 )
+from clipforge_core.domain.relevance import queue_priority
 from clipforge_core.domain.transcript import TranscriptResult, average_confidence
 from clipforge_core.domain.video_state import advance
 from clipforge_core.models import (
@@ -132,7 +133,8 @@ def audio_key(video_id: uuid.UUID) -> str:
     return f"videos/{video_id}/audio-{uuid.uuid4().hex}.wav"
 
 
-def _create_extract_job(session: Session, video_id: uuid.UUID) -> ProcessingJob:
+def _create_extract_job(session: Session, video: SourceVideo) -> ProcessingJob:
+    video_id = video.id
     job = jobs.create_job(
         session,
         job_type=EXTRACT_AUDIO_JOB,
@@ -143,6 +145,7 @@ def _create_extract_job(session: Session, video_id: uuid.UUID) -> ProcessingJob:
         max_attempts=MEDIA_MAX_ATTEMPTS,
         entity_type="video",
         entity_id=str(video_id),
+        priority=queue_priority(video.relevance_score),
     )
     assert job is not None
     return job
@@ -206,7 +209,7 @@ def register_upload(
         after={"filename": filename, "sha256": stored.sha256, "size_bytes": stored.size_bytes},
         ip=ip,
     )
-    return _create_extract_job(session, video_id)
+    return _create_extract_job(session, video)
 
 
 def request_direct_url(
@@ -229,6 +232,7 @@ def request_direct_url(
         entity_type="video",
         entity_id=str(video_id),
         payload={"url": url},
+        priority=queue_priority(video.relevance_score),
     )
     assert job is not None
     record_audit(
@@ -257,7 +261,7 @@ def complete_download(
         actor_id=None,
     )
     video.processing_status = advance(VideoStatus.DOWNLOADING, VideoStatus.DOWNLOADED).value
-    return _create_extract_job(session, video_id)
+    return _create_extract_job(session, video)
 
 
 def request_retry(
@@ -282,7 +286,7 @@ def request_retry(
         entity_id=video_id,
         ip=ip,
     )
-    return _create_extract_job(session, video_id) if original else None
+    return _create_extract_job(session, video) if original else None
 
 
 def get_asset(session: Session, video_id: uuid.UUID, kind: AssetKind) -> VideoAsset | None:
@@ -359,6 +363,7 @@ def save_audio(
 def create_transcribe_job(
     session: Session, video_id: uuid.UUID, parent: ProcessingJob
 ) -> ProcessingJob:
+    """Herda a prioridade do job anterior: o vídeo é o mesmo."""
     job = jobs.create_job(
         session,
         job_type=TRANSCRIBE_JOB,
@@ -368,6 +373,7 @@ def create_transcribe_job(
         max_attempts=MEDIA_MAX_ATTEMPTS,
         entity_type="video",
         entity_id=str(video_id),
+        priority=parent.priority,
     )
     assert job is not None
     return job

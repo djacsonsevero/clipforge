@@ -1,7 +1,7 @@
 """Discovery Engine: busca metadados de fontes liberadas, sem duplicar e sem baixar arquivos."""
 
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -11,6 +11,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from clipforge_core.config import get_settings
+from clipforge_core.domain.audience import AudienceSample, demand_score, outlier_ratios
 from clipforge_core.domain.catalog import VideoCatalog, VideoFacts
 from clipforge_core.domain.enums import (
     LicenseType,
@@ -27,7 +28,7 @@ from clipforge_core.domain.permissions import (
     VideoLicenseDecision,
     evaluate_video_license,
 )
-from clipforge_core.domain.relevance import RelevanceInput, pre_score
+from clipforge_core.domain.relevance import RelevanceInput, pre_score, with_demand
 from clipforge_core.domain.video_state import advance
 from clipforge_core.models import ProcessingJob, Source, SourceVideo
 from clipforge_core.queue import QueueName
@@ -165,6 +166,7 @@ def _metadata_columns(facts: VideoFacts, category: SourceCategory, now: datetime
         "duration_seconds": facts.duration_seconds,
         "platform_license": facts.platform_license.value if facts.platform_license else None,
         "licensed_content": facts.licensed_content,
+        "view_count": facts.view_count,
         "relevance_score": relevance.score,
         "relevance_breakdown": relevance.breakdown,
         "metadata_refreshed_at": now,
@@ -247,7 +249,8 @@ def discover_source(
         result.already_known += len(known)
         new_ids = [video_id for video_id in page_ids if video_id not in known]
         if new_ids:
-            _store_new_videos(session, view, new_ids, catalog, moment, result)
+            channels = _store_new_videos(session, view, new_ids, catalog, moment, result)
+            update_audience(session, channels, now=moment)
         session.commit()
         # A lista vem do mais novo para o mais antigo: achar um conhecido encerra a busca.
         if known or result.seen >= limit:
@@ -262,9 +265,11 @@ def _store_new_videos(
     catalog: VideoCatalog,
     now: datetime,
     result: DiscoveryResult,
-) -> None:
+) -> set[str]:
+    """Devolve os canais que ganharam vídeos, para recalcular a mediana de cada um."""
     found = catalog.get_videos(video_ids)
     result.unavailable += len(video_ids) - len(found)
+    channels: set[str] = set()
     for facts in found:
         if facts.is_live:
             result.skipped_live += 1
@@ -274,8 +279,41 @@ def _store_new_videos(
             result.already_known += 1
             continue
         result.inserted += 1
+        if facts.channel_id:
+            channels.add(facts.channel_id)
         if not decision.allowed:
             result.rejected += 1
+    return channels
+
+
+def update_audience(session: Session, channel_ids: Iterable[str], *, now: datetime) -> None:
+    """Recalcula a razão de outlier e a demanda de todos os vídeos de cada canal.
+
+    Um vídeo novo muda a mediana do canal, então os vizinhos também mudam. Vídeos expurgados ficam
+    de fora: eles já não têm dados da API.
+    """
+    for channel_id in sorted(set(channel_ids)):
+        videos = session.scalars(
+            select(SourceVideo).where(
+                SourceVideo.source_channel_id == channel_id,
+                SourceVideo.metadata_purged_at.is_(None),
+            )
+        ).all()
+        ratios = outlier_ratios(
+            [
+                AudienceSample(video.source_video_id, video.view_count, video.published_at)
+                for video in videos
+            ],
+            now=now,
+        )
+        for video in videos:
+            ratio = ratios.get(video.source_video_id)
+            video.outlier_ratio = ratio
+            if video.relevance_breakdown is not None:
+                demand = demand_score(ratio) if ratio is not None else None
+                relevance = with_demand(video.relevance_breakdown, demand)
+                video.relevance_score = relevance.score
+                video.relevance_breakdown = relevance.breakdown
 
 
 def _refresh_cutoff(now: datetime) -> datetime:
@@ -296,6 +334,8 @@ PURGED_COLUMNS: dict[str, Any] = {
     "duration_seconds": None,
     "platform_license": None,
     "licensed_content": False,
+    "view_count": None,
+    "outlier_ratio": None,
     "relevance_score": None,
     "relevance_breakdown": None,
 }
@@ -362,6 +402,8 @@ def refresh_metadata(
             facts.video_id: facts
             for facts in catalog.get_videos([video.source_video_id for video in batch])
         }
+        # Inclui o canal de quem sumiu: a mediana dele muda sem esse vídeo.
+        channels = {video.source_channel_id for video in batch if video.source_channel_id}
         for video in batch:
             view = views.get(video.source_id) or get_source_view(session, video.source_id)
             views[video.source_id] = view
@@ -372,6 +414,7 @@ def refresh_metadata(
             else:
                 _apply_refresh(video, view, facts, moment, result)
                 result.refreshed += 1
+        update_audience(session, channels, now=moment)
         session.commit()
     return result
 

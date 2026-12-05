@@ -9,6 +9,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from clipforge_core.domain.enums import JobStatus, VideoStatus
+from clipforge_core.domain.relevance import DEFAULT_QUEUE_PRIORITY
 from clipforge_core.models import ProcessingJob, ProcessingLog, SourceVideo
 from clipforge_core.queue import QueueName, celery_app
 from clipforge_core.services.errors import NotFoundError
@@ -39,6 +40,7 @@ def create_job(
     entity_type: str | None = None,
     entity_id: str | None = None,
     payload: dict[str, Any] | None = None,
+    priority: int = DEFAULT_QUEUE_PRIORITY,
 ) -> ProcessingJob | None:
     """Devolve None se a chave já foi usada: o mesmo trabalho não entra duas vezes."""
     job_id = session.execute(
@@ -54,6 +56,7 @@ def create_job(
             entity_type=entity_type,
             entity_id=entity_id,
             payload=payload,
+            priority=priority,
         )
         .on_conflict_do_nothing(index_elements=["idempotency_key"])
         .returning(ProcessingJob.id)
@@ -63,7 +66,7 @@ def create_job(
 
 def enqueue(job: ProcessingJob) -> None:
     """Chame depois do commit, senão o worker pode receber um job que ainda não existe."""
-    celery_app.send_task(job.job_type, args=[str(job.id)], queue=job.queue)
+    celery_app.send_task(job.job_type, args=[str(job.id)], queue=job.queue, priority=job.priority)
 
 
 def has_active_job(session: Session, job_type: str, entity_id: str) -> bool:

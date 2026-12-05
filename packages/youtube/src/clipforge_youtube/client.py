@@ -2,6 +2,7 @@
 
 Usa `playlistItems.list` e `videos.list`, de 1 unidade cada, e nunca `search.list`, cujo limite
 é de apenas 100 chamadas por dia. A chave vai em um cabeçalho, para não aparecer em URLs nos logs.
+O custo de `videos.list` não depende das partes pedidas, então `statistics` sai de graça.
 """
 
 import re
@@ -68,6 +69,14 @@ def _parse_datetime(value: str | None) -> datetime | None:
     return datetime.fromisoformat(value) if value else None
 
 
+def _parse_count(value: Any) -> int | None:
+    """A API devolve contagens como texto, e omite as que o canal esconde."""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
 def _to_facts(item: dict[str, Any]) -> VideoFacts:
     snippet = item.get("snippet", {})
     details = item.get("contentDetails", {})
@@ -86,6 +95,7 @@ def _to_facts(item: dict[str, Any]) -> VideoFacts:
         platform_license=PLATFORM_LICENSES.get(item.get("status", {}).get("license", "")),
         licensed_content=bool(details.get("licensedContent", False)),
         is_live=snippet.get("liveBroadcastContent", "none") != "none",
+        view_count=_parse_count(item.get("statistics", {}).get("viewCount")),
     )
 
 
@@ -172,7 +182,8 @@ class YouTubeClient:
         for start in range(0, len(video_ids), PAGE_SIZE):
             chunk = video_ids[start : start + PAGE_SIZE]
             payload = self._get(
-                "videos", {"part": "snippet,contentDetails,status", "id": ",".join(chunk)}
+                "videos",
+                {"part": "snippet,contentDetails,status,statistics", "id": ",".join(chunk)},
             )
             facts.extend(_to_facts(item) for item in payload.get("items", []))
         return facts

@@ -3,17 +3,22 @@
 Qualidade do áudio, presença de fala e densidade de informação dependem do arquivo e entram no
 score final, depois da transcrição (docs/01-analise-de-requisitos.md, A6). O score só ordena a
 fila: não rejeita nada, e nenhum tema é penalizado.
+
+A demanda vem do radar de outliers (domain/audience.py) e só existe depois que o canal tem vídeos
+maduros o bastante para comparar. Fator desconhecido sai da conta e os pesos dos demais são
+redistribuídos, para um vídeo novo ou de acervo não ser punido por falta de dado.
 """
 
 import re
 import unicodedata
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
 from clipforge_core.domain.enums import SourceCategory
 
-WEIGHTS = {"theme": 0.40, "duration": 0.25, "novelty": 0.20, "interest": 0.15}
+WEIGHTS = {"theme": 0.30, "demand": 0.30, "duration": 0.20, "novelty": 0.10, "interest": 0.10}
 PENDING_FACTORS = ("audio_quality", "speech_presence", "information_density")
 
 THEME_TERMS = frozenset(
@@ -42,6 +47,9 @@ INTEREST_POINTS_QUESTION = 20
 INTEREST_POINTS_TERM = 15
 NOVELTY_HALF_LIFE_DAYS = 180
 NOVELTY_FLOOR = 10
+
+# No Redis, 0 é a prioridade mais alta da fila e 9 a mais baixa.
+DEFAULT_QUEUE_PRIORITY = 5
 
 
 @dataclass(frozen=True)
@@ -101,15 +109,37 @@ def _duration(seconds: int | None) -> int:
     return 40
 
 
-def pre_score(data: RelevanceInput, *, now: datetime) -> RelevanceResult:
-    factors = {
+def combine(factors: Mapping[str, Any]) -> int:
+    """Média ponderada só dos fatores conhecidos."""
+    known = {name: float(factors[name]) for name in WEIGHTS if factors.get(name) is not None}
+    total_weight = sum(WEIGHTS[name] for name in known)
+    if not total_weight:
+        return 0
+    return round(sum(WEIGHTS[name] * value for name, value in known.items()) / total_weight)
+
+
+def pre_score(data: RelevanceInput, *, now: datetime, demand: int | None = None) -> RelevanceResult:
+    factors: dict[str, int | None] = {
         "theme": _theme(data),
+        "demand": demand,
         "duration": _duration(data.duration_seconds),
         "novelty": _novelty(data.published_at, now),
         "interest": _interest(data),
     }
-    score = round(sum(WEIGHTS[name] * value for name, value in factors.items()))
     return RelevanceResult(
-        score=score,
+        score=combine(factors),
         breakdown={"stage": "metadata", **factors, "pending": list(PENDING_FACTORS)},
     )
+
+
+def with_demand(breakdown: Mapping[str, Any], demand: int | None) -> RelevanceResult:
+    """Recalcula o total quando a demanda muda, sem precisar dos metadados originais."""
+    updated = {**breakdown, "demand": demand}
+    return RelevanceResult(score=combine(updated), breakdown=updated)
+
+
+def queue_priority(score: int | None) -> int:
+    """Vídeos mais relevantes passam à frente na fila de mídia, que atende um job por vez."""
+    if score is None:
+        return DEFAULT_QUEUE_PRIORITY
+    return 9 - min(max(score, 0), 99) // 10

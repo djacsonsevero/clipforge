@@ -7,6 +7,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     String,
@@ -40,6 +41,10 @@ class SourceVideo(TimestampMixin, Base):
             "relevance_score IS NULL OR relevance_score BETWEEN 0 AND 100",
             name="relevance_score_range",
         ),
+        CheckConstraint("view_count IS NULL OR view_count >= 0", name="view_count_positive"),
+        CheckConstraint(
+            "outlier_ratio IS NULL OR outlier_ratio >= 0", name="outlier_ratio_positive"
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -47,7 +52,7 @@ class SourceVideo(TimestampMixin, Base):
     source_video_id: Mapped[str] = mapped_column(String(64))
     source_url: Mapped[str] = mapped_column(String(2048))
     source_channel: Mapped[str | None] = mapped_column(Text)
-    source_channel_id: Mapped[str | None] = mapped_column(String(64))
+    source_channel_id: Mapped[str | None] = mapped_column(String(64), index=True)
     title: Mapped[str | None] = mapped_column(Text)
     description: Mapped[str | None] = mapped_column(Text)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -64,6 +69,9 @@ class SourceVideo(TimestampMixin, Base):
     rejection_reason: Mapped[str | None] = mapped_column(String(40))
     relevance_score: Mapped[int | None] = mapped_column(Integer)
     relevance_breakdown: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # Views na última consulta e quantas vezes a mediana do canal (domain/audience.py).
+    view_count: Mapped[int | None] = mapped_column(BigInteger)
+    outlier_ratio: Mapped[float | None] = mapped_column(Float)
     metadata_refreshed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     metadata_purged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     unavailable_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

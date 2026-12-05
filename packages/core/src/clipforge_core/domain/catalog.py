@@ -23,6 +23,8 @@ class VideoFacts:
     licensed_content: bool
     # Transmissão ao vivo ou agendada: ainda não há duração nem gravação final.
     is_live: bool = False
+    # Contagem pública; None quando o canal a esconde.
+    view_count: int | None = None
 
 
 class CatalogError(Exception):
