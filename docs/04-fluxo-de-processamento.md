@@ -57,8 +57,7 @@ stateDiagram-v2
 | 2 | `media.download_asset` | media | **portão** + link direto → `video_assets` com SHA-256. O envio manual faz o mesmo pela API, sem job | 2 h | 3 |
 | 3 | `media.extract_audio` | media | **portão** + vídeo → validação do arquivo e WAV 16 kHz mono | 15 min | 2 |
 | 4 | `media.transcribe` | media | **portão** + áudio → segmentos e palavras; **portão** de novo antes de gravar | 4 h | 2, mas estourar o tempo não repete |
-| 5 | `analyze_content` | ai | transcrição → blocos temáticos, score final de relevância | 15 min | 3 |
-| 6 | `generate_candidates` | ai | blocos → `clip_candidates` validados | 15 min | 3 |
+| 5–6 | `ai.select_clips` | ai | **portão** + transcrição → blocos → `clip_candidates` conferidos; **portão** de novo antes de gravar. Sem chave ou sem orçamento, é pulado e o vídeo espera transcrito | 30 min | 3 |
 | 7 | `render_clip` | media | **portão** → MP4 1080×1920 | 30 min | 2 |
 | 8 | `generate_caption` | media | palavras → SRT, VTT, ASS | 5 min | 2 |
 | 9 | `generate_thumbnail` | media | quadro + conceito → imagem | 5 min | 2 |
@@ -73,18 +72,20 @@ Todo job grava uma linha em `processing_jobs` com status, tentativa, prioridade,
 
 **Arquivos não confiáveis.** O FFmpeg só abre formatos de arquivo único e só lê do disco, o que recusa playlists disfarçadas de vídeo. Um link direto precisa apontar para um IP público a cada redirecionamento, e links do YouTube são recusados.
 
-**Agendamento.** O Beat dispara `discovery.dispatch` a cada minuto. Esse ciclo encerra jobs travados e cria os jobs vencidos a partir do banco, sem chamar APIs externas.
+**Agendamento.** O Beat dispara `discovery.dispatch` a cada minuto. Esse ciclo encerra jobs travados e cria os jobs vencidos a partir do banco, sem chamar APIs externas. Ele também retoma, uma vez por hora e até 5 por vez, os vídeos transcritos que esperam análise por falta de chave ou de orçamento.
 
 ## 4.4 Seleção de cortes
 
-1. **Pré-segmentação determinística.** Divide a transcrição em blocos com sobreposição, respeitando pausas e frases. Reduz o custo de LLM em vídeos longos.
+A implementação e os limites estão no [ADR-0009](adr/0009-selecao-de-cortes-com-ia.md).
+
+1. **Pré-segmentação determinística.** Divide a transcrição em blocos de cerca de 6 minutos, com 1 minuto de sobreposição, terminando em fim de segmento. Acima de `ANALYSIS_MAX_BLOCKS`, um modelo barato faz a triagem dos blocos mais promissores.
 2. **Análise por LLM com saída estruturada.** Para cada bloco: tipo de momento (revelação, conflito, pergunta, história…), hook, setup, development, payoff, justificativa e notas por dimensão.
 3. **Validação por código,** e é ela que protege contra alucinação:
    - os textos de hook, setup e payoff devem existir literalmente na transcrição;
    - os timestamps são recalculados a partir das palavras, sem confiar nos valores do LLM;
    - o início é ajustado para o limite de frase mais próximo, recuando se faltar contexto;
    - as durações respeitam `CLIP_MIN_SECONDS` e `CLIP_MAX_SECONDS` (padrão 30–90 s).
-4. **Score híbrido.** Combina atributos calculados (velocidade de fala, perguntas, pausas, confiança) com as notas do LLM. Essas notas tendem a ser otimistas, por isso a escala é calibrada com exemplos de referência.
+4. **Score híbrido.** Semântica 25, retenção 25, completude 20 e emoção 15 vêm do LLM; a parte linguística (15) é calculada pelo código (ritmo, confiança da transcrição e pausas). As notas do LLM tendem a ser otimistas: as instruções trazem uma régua explícita, e a calibração com dados reais de retenção fica para a Fase 12. Completude abaixo de 50 descarta o corte.
 5. **Classificação de alegações e conteúdo sensível.** Registra CLAIM, OPINION, FACT, SPECULATION ou UNVERIFIED; sinalizações mandam o corte para revisão obrigatória.
 
 | Score | Classe | Ação |

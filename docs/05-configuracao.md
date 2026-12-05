@@ -27,18 +27,21 @@ Segredos ficam apenas no `.env` (fora do git). O [.env.example](../.env.example)
 | `UPLOAD_MAX_GB` | `20` | Tamanho máximo de cada arquivo, por envio ou link. O Nginx aceita até 50. |
 | `WHISPER_MODEL` | `medium` | Modelo da transcrição: `tiny`, `base`, `small`, `medium`, `large-v3`. Baixado na primeira transcrição. |
 | `WHISPER_DEVICE`, `WHISPER_COMPUTE_TYPE` | `cpu`, `int8` | Onde e com que precisão rodar. |
+| `ANTHROPIC_API_KEY` | vazia | Chave da API da Anthropic para a seleção de cortes. Só o worker recebe. Vazia, os vídeos transcritos esperam a análise. |
+| `LLM_MODEL` | `claude-opus-5-5` | Modelo que escolhe os cortes. |
+| `LLM_MODEL_CHEAP` | `claude-haiku-5-5` | Modelo da triagem dos blocos em vídeos longos. |
+| `LLM_EFFORT` | `medium` | Profundidade do raciocínio do modelo principal: `low`, `medium`, `high`, `xhigh` ou `max`. Mais esforço, mais custo. |
+| `CLIP_MIN_SECONDS`, `CLIP_MAX_SECONDS` | `30`, `90` | Duração dos cortes. O mínimo precisa ser menor que o máximo. |
+| `CLIP_MIN_SCORE` | `60` | Abaixo deste score, o candidato é descartado. |
+| `ANALYSIS_MAX_BLOCKS` | `12` | Blocos de cerca de 6 minutos analisados por vídeo. Acima disso, o modelo barato escolhe os melhores. |
+| `COST_LIMIT_DAILY_USD`, `COST_LIMIT_MONTHLY_USD` | `5`, `50` | Gasto máximo com IA, contado em UTC. Ao atingir, a análise pausa e volta sozinha quando o limite renovar. |
 | `DATABASE_URL`, `REDIS_URL`, `MEDIA_ROOT` | montadas no Compose | Lidas pelo código; só defina manualmente fora do Compose. |
 
 ## Planejadas
 
 | Fase | Variável | Padrão | Descrição |
 |------|----------|--------|-----------|
-| 5 | `LLM_PROVIDER` | `anthropic` | `anthropic`, `openai` ou `local`. |
-| 5 | `LLM_MODEL`, `LLM_MODEL_CHEAP` | — | Modelo principal e modelo para triagem. |
-| 5 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `LOCAL_LLM_BASE_URL` | — | Credenciais do fornecedor. |
-| 5 | `CLIP_MIN_SECONDS`, `CLIP_MAX_SECONDS` | `30`, `90` | Duração dos cortes. |
-| 5 | `CLIP_MIN_SCORE` | `60` | Score mínimo. |
-| 5 | `COST_LIMIT_DAILY_USD`, `COST_LIMIT_MONTHLY_USD` | `5`, `50` | Pausa o processamento pago ao atingir. |
+| — | `OPENAI_API_KEY`, `LOCAL_LLM_BASE_URL` | — | Só se outro fornecedor de LLM for adotado; hoje `LLM_PROVIDER` aceita apenas `anthropic`. |
 | 10 | `MEDIA_RETENTION_DAYS` | `30` | Tempo de retenção dos originais após o uso. |
 | 11 | `AUTO_MODE` | `false` | Produção automática até a revisão. |
 | 11 | `AUTO_PUBLISH` | `false` | Teto da publicação automática. |

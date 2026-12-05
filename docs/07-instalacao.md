@@ -39,6 +39,12 @@ Em uma fonte do YouTube, os vídeos vêm da descoberta. Em um acervo, abra a fon
 
 A primeira transcrição baixa o modelo do Whisper (cerca de 1,5 GB no `medium`). Ela fica guardada no volume `models_data`. Na CPU, um job ocupa toda a máquina enquanto roda.
 
+## Seleção de cortes com IA
+
+Depois da transcrição, o worker pede à IA os melhores trechos e confere cada citação na transcrição ([ADR-0009](adr/0009-selecao-de-cortes-com-ia.md)). Para isso, crie uma chave em [console.anthropic.com](https://console.anthropic.com/), coloque-a no `.env` como `ANTHROPIC_API_KEY` e aplique com `docker compose up -d worker`. A chave fica só no worker. Os vídeos que esperavam são retomados em até uma hora, ou na hora pelo botão **Analisar agora**.
+
+Cadastre antes um **perfil de canal** em **Perfis** e marque-o como padrão: ele diz à IA o nicho, o público e o tom do canal. O gasto aparece em **Status** e para sozinho em `COST_LIMIT_DAILY_USD` e `COST_LIMIT_MONTHLY_USD`.
+
 ## Antivírus ou proxy que inspeciona HTTPS
 
 Se o build falhar com `invalid peer certificate: UnknownIssuer` ou erro parecido, algo na máquina está interceptando o HTTPS com uma CA que os contêineres não conhecem. É comum com o Avast. **Não desligue a verificação de TLS.** Exporte a CA pública em formato PEM, com extensão `.crt`, para `infrastructure/docker/extra-ca/`. Essa pasta fica fora do git e é opcional.
@@ -104,5 +110,7 @@ docker compose run --rm --no-deps --user root -v "$(pwd)/packages/core/src/clipf
 | "Agendador: Fora do ar" no painel | Beat ou worker parado; o ciclo roda a cada minuto | `docker compose logs beat worker`. |
 | "Sem chave da API" em Vídeos | `YOUTUBE_API_KEY` vazia | Preencher no `.env` e rodar `docker compose up -d worker`. |
 | "O YouTube recusou a chave" em Jobs | Chave errada, ou API não ativada no projeto | Revisar a chave no Google Cloud. |
+| Vídeo parado em "Transcrito", análise "Ignorado" | `ANTHROPIC_API_KEY` vazia, ou limite de gasto atingido | Preencher a chave e rodar `docker compose up -d worker`; ou aguardar o limite renovar (UTC). |
+| "A Anthropic recusou a chave da API" | Chave errada ou revogada | Gerar outra chave no console da Anthropic. |
 | Todos os vídeos de uma fonte CC rejeitados | Os vídeos não têm o selo Creative Commons no YouTube | É o comportamento esperado. Ver [ADR-0007](adr/0007-regras-da-descoberta.md). |
 | "Migrações: Fora do ar" no painel | Banco desatualizado em relação ao código | `docker compose up -d --build --wait`. |

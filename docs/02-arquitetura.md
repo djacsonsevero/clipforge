@@ -26,7 +26,7 @@ A dependência sempre aponta para dentro: integrações e aplicações conhecem 
 
 | Camada | Onde fica | Regra |
 |--------|-----------|-------|
-| Domínio | `packages/core`, `packages/content` | Regras puras: portão de permissão, máquinas de estado, scores. Sem FFmpeg, HTTP ou SDK. |
+| Domínio | `packages/core` (`domain/`) | Regras puras: portão de permissão, máquinas de estado, scores, conferência dos cortes. Sem FFmpeg, HTTP ou SDK. |
 | Infraestrutura | `packages/core` (`db`, `queue`, `logging`), `packages/storage` | Banco, fila, arquivos. |
 | Integrações | `packages/youtube`, `packages/ai`, `packages/transcription` | Cada fornecedor atrás de uma interface (`Protocol`). |
 | Processamento | `packages/video`, `packages/thumbnail` | Funções de arquivo para arquivo, testáveis sem banco. |
@@ -52,7 +52,7 @@ A dependência sempre aponta para dentro: integrações e aplicações conhecem 
 
 ## 2.4 Estrutura de diretórios
 
-Segue a estrutura pedida, com uma adição: `packages/core`, porque API e worker precisam compartilhar configuração, modelos e fila sem depender um do outro. Os demais pacotes **só passam a existir na fase em que têm código real**, para não acumular módulos vazios.
+Segue a estrutura pedida, com uma adição: `packages/core`, porque API e worker precisam compartilhar configuração, modelos e fila sem depender um do outro. As regras de conteúdo (scores, candidatos, alegações), previstas para `packages/content`, ficaram em `packages/core/domain`: elas dependem dos modelos e da transcrição do core, e um pacote à parte criaria dependência circular ([ADR-0009](adr/0009-selecao-de-cortes-com-ia.md)). Os demais pacotes **só passam a existir na fase em que têm código real**, para não acumular módulos vazios.
 
 ```text
 ClipForge/
@@ -64,8 +64,7 @@ ClipForge/
 │   ├── core/         config, logs, banco, modelos, fila, domínio    (Fase 1)
 │   ├── storage/      interface + local; S3 depois                   (Fase 4)
 │   ├── transcription/ interface + faster-whisper                    (Fase 4)
-│   ├── ai/           LLMProvider: OpenAI, Anthropic, local          (Fase 5)
-│   ├── content/      scores, candidatos, classificação de alegações (Fase 5)
+│   ├── ai/           adaptadores de LLMProvider (hoje, Anthropic)   (Fase 5)
 │   ├── video/        cortes, reenquadramento, legendas, render      (Fases 6–7)
 │   ├── thumbnail/    templates e composição                         (Fase 8)
 │   └── youtube/      OAuth, descoberta, upload, analytics           (Fases 3, 11, 12)
@@ -83,7 +82,7 @@ ClipForge/
 |------|---------|--------------|--------|
 | `default` | `discovery.*`, `generate_metadata`, `quality_check`, `collect_analytics` | 4 | Rápidas, limitadas por I/O. |
 | `media` | `media.*`, `render_clip`, `generate_caption`, `generate_thumbnail` | 1 | Usam CPU intensamente. |
-| `ai` | `analyze_content`, `generate_candidates` | 2 | Dependem do orçamento e têm limite de taxa do fornecedor. |
+| `ai` | `ai.select_clips` | 2 | Depende do orçamento e tem limite de taxa do fornecedor. |
 | `publish` | `publish_video` | 1 | Serial, para evitar duplicidade de upload e respeitar a cota. |
 
 Dentro de cada fila, a prioridade do Celery decide a ordem. Na fila `media`, ela vem do pré-score do vídeo, para o que tem mais demanda ser transcrito primeiro ([ADR-0008](adr/0008-radar-de-audiencia.md)).
@@ -110,3 +109,4 @@ Com Redis como broker e `acks_late`, uma tarefa mais longa que o `visibility_tim
 - [ADR-0006](adr/0006-sessoes-e-status-de-permissao.md) — Sessões no servidor e status de permissão sempre calculado
 - [ADR-0007](adr/0007-regras-da-descoberta.md) — Regras da descoberta
 - [ADR-0008](adr/0008-radar-de-audiencia.md) — Radar de audiência
+- [ADR-0009](adr/0009-selecao-de-cortes-com-ia.md) — Seleção de cortes com IA

@@ -2,7 +2,7 @@
 
 Plataforma que automatiza a produção de vídeos curtos para o YouTube a partir de conteúdo **cuja utilização está autorizada**, com origem rastreada, controle de qualidade e revisão humana por padrão. Meta operacional: cerca de 10 vídeos por semana.
 
-**Estado atual:** Fases 1 a 4.5 de 13 concluídas. Já há login, papéis, auditoria, cadastro de fontes, portão de permissão, descoberta automática de vídeos do YouTube (só metadados), radar de audiência (quanto cada vídeo rendeu em relação ao próprio canal), recebimento de arquivos e transcrição com tempo por palavra; ainda não há seleção de cortes nem edição. Veja o [roadmap](docs/06-roadmap.md).
+**Estado atual:** Fases 1 a 5 de 13 concluídas no código. Já há login, papéis, auditoria, cadastro de fontes, portão de permissão, descoberta automática de vídeos do YouTube (só metadados), radar de audiência (quanto cada vídeo rendeu em relação ao próprio canal), recebimento de arquivos, transcrição com tempo por palavra e **seleção de cortes por IA** guiada por perfil de canal, com cada citação conferida na transcrição e limite de gasto. Para a seleção funcionar, defina `ANTHROPIC_API_KEY` no `.env`. Ainda não há edição nem publicação. Veja o [roadmap](docs/06-roadmap.md).
 
 ## Início rápido
 
@@ -32,6 +32,10 @@ apps/api             API FastAPI
 apps/worker          Workers Celery
 apps/web             Painel Next.js
 packages/core        Configuração, logs, banco, modelos e fila
+packages/ai          Adaptador do modelo de linguagem (Anthropic)
+packages/storage     Armazenamento de arquivos
+packages/transcription  Transcrição (faster-whisper)
+packages/youtube     Metadados da YouTube Data API
 infrastructure       Docker Compose, Dockerfile Python, Nginx
 tests                Testes de unidade e integração
 docs                 Documentação e ADRs

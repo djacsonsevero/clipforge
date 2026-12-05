@@ -36,7 +36,8 @@ erDiagram
 | `users` | `email` (único), `password_hash`, `role` (`admin`/`reviewer`), `is_active`, `last_login_at` |
 | `user_sessions` *(adicionada)* | `user_id`, `token_hash` (único), `expires_at` |
 | `settings` | `key` (PK), `value` (JSONB), `description`, `updated_by` |
-| `content_policies` | `category`, `action` (`allow`/`flag`/`block`), `threshold`, `is_hard_block`, `is_active` |
+| `content_policies` | `category` (PK), `action` (`allow`/`flag`/`block`), `is_hard_block`, `description`. Um gatilho recusa alterar ou apagar a linha de bloqueio definitivo ([ADR-0009](adr/0009-selecao-de-cortes-com-ia.md)) |
+| `channel_profiles` *(adicionada)* | `name` (único), `niche`, `audience`, `tone`, `language`, `editing_preset`, `thumbnail_template` (`A`–`E`), `glossary`, `avoid_topics`, `call_to_action`, `posting_times`, `is_default` (no máximo um, por índice parcial). Usado no prompt de seleção; as fontes apontam para ele por `channel_profile_id` |
 | `audit_events` *(adicionada)* | `actor_id`, `action`, `entity_type`, `entity_id`, `before`, `after`, `ip` — somente inserção |
 
 ### Fontes e autorização
@@ -66,7 +67,7 @@ O status de uma fonte não é guardado: vem sempre da permissão mais recente, e
 
 | Tabela | Campos principais |
 |--------|-------------------|
-| `clip_candidates` | `source_video_id`, `transcript_id`, `start_ms`, `end_ms`, `hook`, `setup`, `development`, `payoff`, `score`, `score_breakdown` (linguístico, semântico, emocional, retenção, completude), `tier`, `reason`, `suggested_title`, `suggested_caption`, `claims` (JSONB: texto + classe), `sensitivity_flags`, `llm_call_id`, `status` |
+| `clip_candidates` | `source_video_id`, `transcript_id`, `channel_profile_id`, `start_ms`, `end_ms`, `moment_type`, `hook`, `setup`, `development`, `payoff`, `transcript_text`, `score`, `score_breakdown` (linguístico, semântico, emocional, retenção, completude e pesos), `tier`, `status` (`PROPOSED`/`DISCARDED`/`BLOCKED`), `discard_reason`, `reason`, `suggested_title`, `claims` (JSONB: texto + classe), `sensitivity_flags`, `requires_review`, `llm_call_id`, `superseded_at` (uma nova análise substitui a anterior sem apagá-la) |
 | `clips` | `candidate_id`, `source_video_id`, `status`, `start_ms`, `end_ms`, `preset`, `branding_id`, `render_storage_key`, `width`, `height`, `duration_ms`, `content_score`, `qc_report`, `qc_passed_at`, `reviewed_by`, `reviewed_at`, `rejection_reason` |
 | `captions` | `clip_id`, `format` (`srt`/`vtt`/`ass`), `storage_key`, `style`, `is_burned_in` |
 | `thumbnails` | `clip_id`, `template` (`A`–`E`), `headline`, `concept`, `storage_key`, `is_selected` |
@@ -90,7 +91,7 @@ O status de uma fonte não é guardado: vem sempre da permissão mais recente, e
 | `processing_jobs` | `job_type`, `entity_type`, `entity_id`, `celery_task_id`, `queue`, `status`, `priority`, `attempt`, `max_attempts`, `timeout_seconds`, `error_type`, `error_message`, `payload`, `result`, `started_at`, `finished_at`, `duration_ms`, `cost_usd`, `idempotency_key` (único) |
 | `processing_logs` | `job_id`, `level`, `message`, `context`, `logged_at` |
 | `api_quota_usage` *(adicionada)* | `provider`, `usage_date`, `units`, `calls`, `exhausted_at`. Chave primária `(provider, usage_date)`, no dia do fornecedor |
-| `llm_calls` *(adicionada)* | `provider`, `model`, `purpose`, `prompt_hash`, `input_tokens`, `output_tokens`, `cost_usd`, `job_id` — base do controle de custos e do cache |
+| `llm_calls` *(adicionada)* | `provider`, `model` (o que de fato respondeu), `purpose`, `prompt_hash`, `status` (`SUCCEEDED`/`REFUSED`/`TRUNCATED`), `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `cost_usd`, `response`, `job_id` — base do controle de custos e do cache |
 
 ## 3.3 Regras garantidas no banco
 
